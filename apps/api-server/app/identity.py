@@ -246,7 +246,7 @@ def verify_device(device_id: str, data: ChallengeVerify, db: Session = Depends(g
         DeviceChallenge.id == challenge.id,
         DeviceChallenge.consumed_at.is_(None),
         DeviceChallenge.expires_at > now(),
-    ).values(consumed_at=now()))
+    ).values(consumed_at=now()).execution_options(synchronize_session=False))
     if consumed.rowcount != 1:
         db.rollback()
         raise HTTPException(409, "Challenge was already consumed")
@@ -290,7 +290,7 @@ def consume_approval(approval_id: str, data: ApprovalConsume,
         Approval.parameters_hash == parameters_digest(data.parameters),
         Approval.consumed_at.is_(None),
         Approval.expires_at > now(),
-    ).values(consumed_at=now()))
+    ).values(consumed_at=now()).execution_options(synchronize_session=False))
     if result.rowcount != 1:
         db.rollback()
         raise HTTPException(409, "Approval does not match, has expired, or was already consumed")
