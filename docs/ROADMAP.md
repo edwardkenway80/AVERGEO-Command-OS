@@ -1,6 +1,8 @@
 # Roadmap
 
 ## V0.1 — Core Foundation
+
+**Bootstrap implementation committed on `feat/v0.1-foundation`.** Includes the FastAPI service, SQLAlchemy project/task/audit models, API-key boundary, CRUD endpoints, React dashboard, local environment examples, and initial tests. This is an implementation baseline, not yet a release candidate; local build/test verification and migration-based schema management remain open.
 - Repository conventions and docs
 - FastAPI application shell
 - React dashboard shell
