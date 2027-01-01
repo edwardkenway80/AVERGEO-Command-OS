@@ -1,23 +1,34 @@
-# Local Agent Signed Request Protocol (V0.6)
+# Local Agent Protocol and Security Boundaries
 
-## Request signature
+## V0.6 device request signature
 
 The agent signs canonical UTF-8 JSON containing protocol version (1), enrolled device identifier, uppercase HTTP method (GET or POST only), exact absolute URL path, Unix timestamp in seconds, cryptographically random nonce, and SHA-256 digest of the exact request body bytes.
 
-The Ed25519 signature is URL-safe Base64. The verifier checks a maximum clock skew (90 seconds by default) and consumes the nonce only after signature validation.
+The Ed25519 signature is URL-safe Base64. The verifier checks a maximum clock skew (90 seconds by default). Query strings are not part of the signed path and are rejected by the polling endpoint.
 
-## Required server behavior
+## V0.7 server-side verification
 
-1. Resolve the device by ID and require active, non-revoked status.
-2. Load its registered Ed25519 public key.
-3. Verify the signature over the exact method, path, and raw body bytes.
-4. Atomically insert (device_id, nonce) into a durable table with a uniqueness constraint and expiry. Reject uniqueness conflicts.
-5. Only then parse the request and evaluate its capability through the server policy engine.
-6. If an action requires approval, require an unexpired, unused approval bound to the exact action, resource, and canonical parameters.
-7. Audit accepted and rejected requests without logging private keys or bearer secrets.
+The server exposes `POST /api/v1/agent/poll`:
 
-## Security boundaries
+1. Read the exact raw request body (maximum 64 KiB).
+2. Require device ID, timestamp, nonce, and Ed25519 signature headers.
+3. Resolve the device and require active, non-revoked status.
+4. Verify the signature against the enrolled public key and exact method, path, timestamp, nonce, and body digest.
+5. Atomically persist `(device_id, nonce)` under a database uniqueness constraint. A uniqueness conflict rejects replay across API workers.
+6. Return an empty command list in V0.7.
 
-A device signature authenticates the sender; it is not authorization. Never let a valid signature itself authorize file reads, writes, deployments, shell execution, external writes, or permission changes. The agent has no inbound listener and must use HTTPS with normal certificate validation.
+Expired nonce rows are pruned during authenticated polling. The database unique constraint, not process memory, is the replay barrier. Use PostgreSQL for multi-worker production deployments; SQLite is suitable only for single-instance local development.
 
-The Python ReplayWindow is an in-memory test/development helper only. Multi-worker production deployments must use a shared durable nonce store.
+## Authorization is separate
+
+A device signature authenticates the sender; it is not authorization. V0.7 does not dispatch capabilities or execute commands. Future execution must separately:
+- resolve a fixed registered capability;
+- evaluate the server-side action policy;
+- require a valid, unused approval bound to the exact action, resource, and canonical parameters where policy requires it;
+- record the outcome in the audit log.
+
+Never let a valid device signature authorize file writes, deployment, shell execution, external writes, or permission changes.
+
+## Transport requirements
+
+The agent initiates outbound requests only; it does not open an inbound listener. Non-local deployments must terminate HTTPS with valid certificate verification. Do not expose the API, PostgreSQL, or device administration endpoints publicly without an authenticated private network boundary.
