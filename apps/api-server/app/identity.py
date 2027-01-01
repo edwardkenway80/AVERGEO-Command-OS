@@ -11,7 +11,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import Column, DateTime, ForeignKey, String, Text, delete, func, select, update
+from sqlalchemy import Column, DateTime, ForeignKey, String, Text, UniqueConstraint, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -83,7 +83,7 @@ class Device(Base):
 class DeviceRequestNonce(Base):
     __tablename__ = "device_request_nonces"
     __table_args__ = (
-        __import__("sqlalchemy").UniqueConstraint("device_id", "nonce", name="uq_device_request_nonce"),
+        UniqueConstraint("device_id", "nonce", name="uq_device_request_nonce"),
     )
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     device_id = Column(String(36), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False, index=True)
