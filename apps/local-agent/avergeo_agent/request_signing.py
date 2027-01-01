@@ -28,7 +28,7 @@ def _message(device_id: str, timestamp: int, nonce: str, method: str, path: str,
         raise RequestAuthenticationError("HTTP method is not allowlisted")
     if not device_id or not nonce or len(nonce) > 128:
         raise RequestAuthenticationError("Invalid device identifier or nonce")
-    if not path.startswith("/") or "\\n" in path or "\\r" in path or "?" in path or "#" in path:
+    if not path.startswith("/") or \n in path or \r in path or "?" in path or "#" in path:
         raise RequestAuthenticationError("Path must be an absolute path without query or fragment")
     fields = {
         "body_sha256": hashlib.sha256(body).hexdigest(),
