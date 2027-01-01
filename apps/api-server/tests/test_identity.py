@@ -54,6 +54,13 @@ def test_device_enrollment_challenge_signature_and_revocation(monkeypatch):
             "public_key": base64.b64encode(public_bytes).decode(),
         })
         assert enrolled.status_code == 201
+        # A one-time enrollment token must not create a second device.
+        replay = client.post("/api/v1/devices/enroll", json={
+            "token": issued.json()["token"],
+            "name": "Duplicate workstation",
+            "public_key": base64.b64encode(public_bytes).decode(),
+        })
+        assert replay.status_code == 401
         device_id = enrolled.json()["device_id"]
         challenge_response = client.post(f"/api/v1/devices/{device_id}/challenge")
         assert challenge_response.status_code == 201
