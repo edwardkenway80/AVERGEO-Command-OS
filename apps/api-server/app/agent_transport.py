@@ -32,7 +32,9 @@ def verify_signed_request(request: Request, body: bytes, db: Session) -> Device:
     timestamp_raw = request.headers.get("x-device-timestamp", "")
     nonce = request.headers.get("x-device-nonce", "")
     signature_raw = request.headers.get("x-device-signature", "")
-    if not device_id or not timestamp_raw.isdigit() or not nonce or len(nonce) > 128 or not signature_raw:
+    if (not device_id or len(device_id) > 64 or not timestamp_raw.isdigit()
+            or len(timestamp_raw) > 12 or not nonce or len(nonce) > 128
+            or not signature_raw or len(signature_raw) > 128):
         raise HTTPException(401, "Device authentication headers are missing or invalid")
     timestamp = int(timestamp_raw)
     current = int(time.time())
@@ -43,9 +45,6 @@ def verify_signed_request(request: Request, body: bytes, db: Session) -> Device:
     if not device:
         raise HTTPException(401, "Active enrolled device not found")
 
-    content_length = request.headers.get("content-length")
-    if content_length and content_length.isdigit() and int(content_length) > 65536:
-        raise HTTPException(413, "Agent request body is too large")
     message = {
         "body_sha256": hashlib.sha256(body).hexdigest(),
         "device_id": device_id,
@@ -78,6 +77,11 @@ def verify_signed_request(request: Request, body: bytes, db: Session) -> Device:
 
 @router.post("/poll")
 async def poll(request: Request, db: Session = Depends(get_db)):
+    if request.url.query:
+        raise HTTPException(400, "Agent poll does not accept query parameters")
+    content_length = request.headers.get("content-length")
+    if content_length and content_length.isdigit() and int(content_length) > 65536:
+        raise HTTPException(413, "Agent request body is too large")
     body = await request.body()
     if len(body) > 65536:
         raise HTTPException(413, "Agent request body is too large")
