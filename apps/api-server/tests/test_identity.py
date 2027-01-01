@@ -43,7 +43,7 @@ def test_bootstrap_login_and_logout(monkeypatch):
         assert client.get("/api/v1/auth/me").status_code == 401
         assert client.post("/api/v1/auth/login", json={"username":"owner","password":data["password"]}).status_code == 200
 
-def test_login_throttles_repeated_failures_and_resets_after_success(monkeypatch):
+def test_login_throttles_repeated_failures(monkeypatch):
     with owner_client(monkeypatch) as client:
         for _ in range(5):
             response = client.post("/api/v1/auth/login", json={
