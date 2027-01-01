@@ -6,8 +6,19 @@ from app.database import get_db
 from app.models import AuditLog, Project, Task
 from app.schemas import AuditOut, ProjectCreate, ProjectOut, ProjectUpdate, TaskCreate, TaskOut, TaskUpdate
 from app.security import require_api_key
+from app.agent_policy import PolicyEvaluation, evaluate_action, list_policies
 
 router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_api_key)])
+
+
+@router.get("/agent/policies")
+def get_agent_policies():
+    return [policy.model_dump() for policy in list_policies()]
+
+
+@router.post("/agent/policies/evaluate")
+def evaluate_agent_policy(payload: PolicyEvaluation):
+    return evaluate_action(payload.action).model_dump()
 
 
 def audit(db: Session, action: str, resource_type: str, resource_id: str | None) -> None:
