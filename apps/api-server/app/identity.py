@@ -203,8 +203,20 @@ def enroll(data: EnrollRequest, db: Session = Depends(get_db)):
         raise HTTPException(422, "public_key must be a base64-encoded Ed25519 public key")
     if len(key) != 32:
         raise HTTPException(422, "Ed25519 public key must contain 32 bytes")
+    # Atomically claim the enrollment token so concurrent requests cannot enroll
+    # multiple devices with the same one-time token.
+    claimed = db.execute(
+        update(Enrollment).where(
+            Enrollment.id == item.id,
+            Enrollment.consumed_at.is_(None),
+            Enrollment.expires_at > now(),
+        ).values(consumed_at=now()),
+        execution_options={"synchronize_session": False},
+    )
+    if claimed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(409, "Enrollment token was already consumed")
     device = Device(owner_id=item.owner_id, name=data.name, public_key=data.public_key)
-    item.consumed_at = now()
     db.add(device)
     db.commit()
     return {"device_id": device.id, "name": device.name, "status": device.status}
