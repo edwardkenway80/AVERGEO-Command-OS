@@ -68,11 +68,9 @@ class ReplayWindow:
     def consume(self, device_id: str, nonce: str, now: int) -> bool:
         cutoff, key = now - self.ttl_seconds, (device_id, nonce)
         with self._lock:
-            while self._seen:
-                first_key, first_time = next(iter(self._seen.items()))
-                if first_time >= cutoff:
-                    break
-                self._seen.pop(first_key)
+            expired = [item for item, seen_at in self._seen.items() if seen_at < cutoff]
+            for item in expired:
+                self._seen.pop(item, None)
             if key in self._seen:
                 return False
             self._seen[key] = now
