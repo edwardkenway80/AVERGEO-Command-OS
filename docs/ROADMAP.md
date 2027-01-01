@@ -59,3 +59,14 @@
 - Security review
 - Operational dashboards
 - Private-server deployment
+
+
+## V0.2 Agent governance foundation
+
+- [x] Add a central action policy registry with automatic, approval-required, and denied decisions.
+- [x] Deny unknown actions by default.
+- [x] Expose read-only policy listing and policy evaluation endpoints.
+- [x] Add tests proving dangerous actions are denied and side-effecting actions require approval.
+- [ ] Implement owner sessions and enrolled device identity before agent execution.
+- [ ] Implement approval records bound to exact action parameters, approver, expiry, and one-time use.
+- [ ] Add Local Agent with explicit filesystem roots and typed capabilities; never expose arbitrary shell execution.
