@@ -132,7 +132,22 @@ def set_session(db: Session, owner: Owner, response: Response):
     response.set_cookie(COOKIE, raw, httponly=True, secure=settings.session_cookie_secure,
                         samesite="strict", max_age=settings.session_ttl_hours * 3600, path="/")
 
+def browser_origin_guard(request: Request) -> None:
+    """Reject cross-origin browser requests to cookie-authenticated endpoints.
+
+    Requests without Origin remain supported for non-browser clients; browsers
+    additionally expose Sec-Fetch-Site, which blocks cross-site requests even
+    when an Origin header is absent.
+    """
+    if request.headers.get("sec-fetch-site", "").lower() == "cross-site":
+        raise HTTPException(403, "Cross-site requests are not allowed")
+    origin = request.headers.get("origin")
+    if origin and origin.rstrip("/") not in {item.rstrip("/") for item in settings.allowed_origins}:
+        raise HTTPException(403, "Request origin is not allowed")
+
+
 def owner_required(request: Request, db: Session = Depends(get_db)):
+    browser_origin_guard(request)
     raw = request.cookies.get(COOKIE)
     if not raw:
         raise HTTPException(401, "Owner session required")
@@ -145,7 +160,8 @@ def owner_required(request: Request, db: Session = Depends(get_db)):
     return owner
 
 @router.post("/auth/bootstrap", status_code=201)
-def bootstrap(data: Bootstrap, response: Response, db: Session = Depends(get_db)):
+def bootstrap(data: Bootstrap, request: Request, response: Response, db: Session = Depends(get_db)):
+    browser_origin_guard(request)
     if not settings.owner_bootstrap_key:
         raise HTTPException(503, "Owner bootstrap is disabled")
     if not hmac.compare_digest(data.bootstrap_key, settings.owner_bootstrap_key):
@@ -160,7 +176,8 @@ def bootstrap(data: Bootstrap, response: Response, db: Session = Depends(get_db)
     return {"id": owner.id, "username": owner.username}
 
 @router.post("/auth/login")
-def login(data: Credentials, response: Response, db: Session = Depends(get_db)):
+def login(data: Credentials, request: Request, response: Response, db: Session = Depends(get_db)):
+    browser_origin_guard(request)
     owner = db.scalar(select(Owner).where(Owner.username == data.username))
     if not owner or not password_valid(data.password, owner.password_hash):
         raise HTTPException(401, "Invalid credentials")
@@ -170,6 +187,7 @@ def login(data: Credentials, response: Response, db: Session = Depends(get_db)):
 
 @router.post("/auth/logout", status_code=204)
 def logout(request: Request, response: Response, db: Session = Depends(get_db)):
+    browser_origin_guard(request)
     raw = request.cookies.get(COOKIE)
     if raw:
         session = db.scalar(select(OwnerSession).where(OwnerSession.token_hash == digest(raw)))
