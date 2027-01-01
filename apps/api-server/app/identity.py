@@ -19,6 +19,11 @@ ITERATIONS = 310_000
 def now():
     return datetime.now(timezone.utc)
 
+def is_expired(value: datetime) -> bool:
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value <= now()
+
 def digest(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
@@ -92,7 +97,7 @@ def owner_required(request: Request, db: Session = Depends(get_db)):
     if not raw:
         raise HTTPException(401, "Owner session required")
     session = db.scalar(select(OwnerSession).where(OwnerSession.token_hash == digest(raw)))
-    if not session or session.expires_at <= now():
+    if not session or is_expired(session.expires_at):
         raise HTTPException(401, "Owner session expired or invalid")
     owner = db.get(Owner, session.owner_id)
     if not owner:
@@ -107,7 +112,7 @@ def bootstrap(data: Bootstrap, response: Response, db: Session = Depends(get_db)
         raise HTTPException(401, "Invalid bootstrap key")
     if db.scalar(select(Owner.id).limit(1)):
         raise HTTPException(409, "Owner is already initialized")
-    owner = Owner(username=data.username, password_hash=password_hash(data.password))
+    owner = Owner(id="owner", username=data.username, password_hash=password_hash(data.password))
     db.add(owner)
     db.flush()
     set_session(db, owner, response)
@@ -149,7 +154,7 @@ def issue_token(data: TokenRequest, owner: Owner = Depends(owner_required), db: 
 @router.post("/devices/enroll", status_code=201)
 def enroll(data: EnrollRequest, db: Session = Depends(get_db)):
     item = db.scalar(select(Enrollment).where(Enrollment.token_hash == digest(data.token)))
-    if not item or item.consumed_at is not None or item.expires_at <= now():
+    if not item or item.consumed_at is not None or is_expired(item.expires_at):
         raise HTTPException(401, "Enrollment token is invalid, expired, or already used")
     device = Device(owner_id=item.owner_id, name=data.name, public_key=data.public_key)
     item.consumed_at = now()
