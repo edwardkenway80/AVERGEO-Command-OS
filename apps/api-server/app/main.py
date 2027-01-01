@@ -6,6 +6,7 @@ from app.database import Base, engine
 from app import models, identity  # noqa: F401
 from app.routes import router
 from app.identity import router as identity_router
+from app.agent_transport import router as agent_transport_router
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -22,4 +23,5 @@ async def health() -> dict[str, str]:
     return {"status": "ok", "service": "avergeo-command-os-api", "version": "0.3.0"}
 
 app.include_router(identity_router)
+app.include_router(agent_transport_router)
 app.include_router(router)
