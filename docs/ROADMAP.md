@@ -8,12 +8,12 @@
 - Single-owner bootstrap protected by a server-side secret.
 - Salted password hashing and opaque HttpOnly sessions.
 - One-time, expiring device enrollment tokens and device registry.
-- No Local Agent execution or filesystem access.
-## V0.4 — Approval records and device trust
-- Parameter-bound approvals with expiry and one-time consumption.
-- Device challenge-response authentication using enrolled public keys.
-- Device revocation, session lifecycle controls, rate limits, CSRF protection, and audit events.
+## V0.4 — Device trust and approval records
+- Ed25519 challenge-response verification for enrolled devices.
+- Owner-controlled device revocation.
+- Exact action/resource/parameter-bound approvals with short expiry and one-time consumption.
+- No agent execution or filesystem access.
 ## V0.5 — Local Agent transport
-- Outbound-only authenticated agent connection.
-- Explicit allowlisted capabilities; no arbitrary shell.
-- Signed requests and replay protection.
+- Device-bound signed request authentication and replay protection.
+- Outbound-only agent connection with allowlisted capabilities.
+- Approval enforcement at the execution boundary before any side effect.
