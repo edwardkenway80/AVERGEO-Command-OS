@@ -1,72 +1,19 @@
 # Roadmap
 
-## V0.1 — Core Foundation
-
-**Bootstrap implementation committed on `feat/v0.1-foundation`.** Includes the FastAPI service, SQLAlchemy project/task/audit models, API-key boundary, CRUD endpoints, React dashboard, local environment examples, and initial tests. This is an implementation baseline, not yet a release candidate; the initial Alembic migration is included, while local build/test verification and production migration workflow validation remain open.
-- Repository conventions and docs
-- FastAPI application shell
-- React dashboard shell
-- PostgreSQL and Alembic
-- Owner identity/session boundary
-- Projects and project resources
-- Tasks
-- Audit trail
-- Health checks and tests
-
-## V0.2 — Project Intelligence
-- GitHub read-only integration
-- Repository, branch, commit, issue sync
-- Webhook signature verification
-- Normalized event feed
-
-## V0.3 — Knowledge Workspace
-- Local file registry
-- Document extraction pipeline
-- Full-text search
-- pgvector retrieval
-- Project-scoped access control
-
-## V0.4 — AI Workspace
-- Provider abstraction
-- Conversation persistence
-- Context retrieval
-- Model selection
-- Tool-call proposal and policy checks
-
-## V0.5 — Local Agent
-- Device enrollment
-- Outbound secure connection
-- Approved filesystem roots
-- Git status and file metadata tools
-- Health and sync reporting
-
-## V0.6 — Integration Hub
-- OAuth connection lifecycle
-- Google and Microsoft adapters
-- Supabase and Cloudflare adapters
-- Meta APIs only where account/app eligibility permits
-
-## V0.7 — Agents and Automation
-- Agent registry and permissions
-- Approval queue
-- Workflow definitions and execution
-- Idempotent jobs and retry policy
-
-## V1.0 — Private Command OS
-- Knowledge graph
-- Unified notifications
-- Backup/restore drills
-- Security review
-- Operational dashboards
-- Private-server deployment
-
-
-## V0.2 Agent governance foundation
-
-- [x] Add a central action policy registry with automatic, approval-required, and denied decisions.
-- [x] Deny unknown actions by default.
-- [x] Expose read-only policy listing and policy evaluation endpoints.
-- [x] Add tests proving dangerous actions are denied and side-effecting actions require approval.
-- [ ] Implement owner sessions and enrolled device identity before agent execution.
-- [ ] Implement approval records bound to exact action parameters, approver, expiry, and one-time use.
-- [ ] Add Local Agent with explicit filesystem roots and typed capabilities; never expose arbitrary shell execution.
+## V0.1 — Foundation
+- FastAPI API, React dashboard, projects, tasks, audit log, CI.
+## V0.2 — Agent governance
+- Default-deny action registry and policy evaluation endpoints. No execution endpoints.
+## V0.3 — Owner identity and device enrollment
+- Single-owner bootstrap protected by a server-side secret.
+- Salted password hashing and opaque HttpOnly sessions.
+- One-time, expiring device enrollment tokens and device registry.
+- No Local Agent execution or filesystem access.
+## V0.4 — Approval records and device trust
+- Parameter-bound approvals with expiry and one-time consumption.
+- Device challenge-response authentication using enrolled public keys.
+- Device revocation, session lifecycle controls, rate limits, CSRF protection, and audit events.
+## V0.5 — Local Agent transport
+- Outbound-only authenticated agent connection.
+- Explicit allowlisted capabilities; no arbitrary shell.
+- Signed requests and replay protection.

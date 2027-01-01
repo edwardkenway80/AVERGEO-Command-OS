@@ -1,0 +1,168 @@
+import hashlib
+import hmac
+import secrets
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import Column, DateTime, ForeignKey, String, Text, select
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.database import Base, get_db
+
+router = APIRouter(prefix="/api/v1", tags=["owner identity"])
+COOKIE = "avergeo_owner_session"
+ITERATIONS = 310_000
+
+def now():
+    return datetime.now(timezone.utc)
+
+def is_expired(value: datetime) -> bool:
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value <= now()
+
+def digest(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+def password_hash(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    value = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, ITERATIONS)
+    return "pbkdf2_sha256$" + str(ITERATIONS) + "$" + salt.hex() + "$" + value.hex()
+
+def password_valid(password: str, encoded: str) -> bool:
+    try:
+        scheme, rounds, salt, expected = encoded.split("$", 3)
+        actual = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), int(rounds)).hex()
+        return scheme == "pbkdf2_sha256" and hmac.compare_digest(actual, expected)
+    except (ValueError, TypeError):
+        return False
+
+class Owner(Base):
+    __tablename__ = "owners"
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    username = Column(String(80), unique=True, nullable=False)
+    password_hash = Column(String(255), nullable=False)
+    created_at = Column(DateTime(timezone=True), default=now, nullable=False)
+
+class OwnerSession(Base):
+    __tablename__ = "owner_sessions"
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    owner_id = Column(String(36), ForeignKey("owners.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash = Column(String(64), unique=True, nullable=False, index=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+
+class Device(Base):
+    __tablename__ = "devices"
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    owner_id = Column(String(36), ForeignKey("owners.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(120), nullable=False)
+    public_key = Column(Text, nullable=False)
+    status = Column(String(20), default="active", nullable=False)
+    enrolled_at = Column(DateTime(timezone=True), default=now, nullable=False)
+
+class Enrollment(Base):
+    __tablename__ = "device_enrollments"
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    owner_id = Column(String(36), ForeignKey("owners.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash = Column(String(64), unique=True, nullable=False, index=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    consumed_at = Column(DateTime(timezone=True))
+
+class Bootstrap(BaseModel):
+    bootstrap_key: str = Field(min_length=1, max_length=256)
+    username: str = Field(min_length=3, max_length=80, pattern=r"^[a-zA-Z0-9_.-]+$")
+    password: str = Field(min_length=12, max_length=256)
+class Credentials(BaseModel):
+    username: str = Field(min_length=3, max_length=80)
+    password: str = Field(min_length=1, max_length=256)
+class TokenRequest(BaseModel):
+    device_name: str = Field(min_length=2, max_length=120)
+class EnrollRequest(BaseModel):
+    token: str = Field(min_length=32, max_length=256)
+    name: str = Field(min_length=2, max_length=120)
+    public_key: str = Field(min_length=32, max_length=8192)
+
+def set_session(db: Session, owner: Owner, response: Response):
+    raw = secrets.token_urlsafe(48)
+    db.add(OwnerSession(owner_id=owner.id, token_hash=digest(raw),
+                        expires_at=now() + timedelta(hours=settings.session_ttl_hours)))
+    response.set_cookie(COOKIE, raw, httponly=True, secure=settings.session_cookie_secure,
+                        samesite="strict", max_age=settings.session_ttl_hours * 3600, path="/")
+
+def owner_required(request: Request, db: Session = Depends(get_db)):
+    raw = request.cookies.get(COOKIE)
+    if not raw:
+        raise HTTPException(401, "Owner session required")
+    session = db.scalar(select(OwnerSession).where(OwnerSession.token_hash == digest(raw)))
+    if not session or is_expired(session.expires_at):
+        raise HTTPException(401, "Owner session expired or invalid")
+    owner = db.get(Owner, session.owner_id)
+    if not owner:
+        raise HTTPException(401, "Owner session invalid")
+    return owner
+
+@router.post("/auth/bootstrap", status_code=201)
+def bootstrap(data: Bootstrap, response: Response, db: Session = Depends(get_db)):
+    if not settings.owner_bootstrap_key:
+        raise HTTPException(503, "Owner bootstrap is disabled")
+    if not hmac.compare_digest(data.bootstrap_key, settings.owner_bootstrap_key):
+        raise HTTPException(401, "Invalid bootstrap key")
+    if db.scalar(select(Owner.id).limit(1)):
+        raise HTTPException(409, "Owner is already initialized")
+    owner = Owner(id="owner", username=data.username, password_hash=password_hash(data.password))
+    db.add(owner)
+    db.flush()
+    set_session(db, owner, response)
+    db.commit()
+    return {"id": owner.id, "username": owner.username}
+
+@router.post("/auth/login")
+def login(data: Credentials, response: Response, db: Session = Depends(get_db)):
+    owner = db.scalar(select(Owner).where(Owner.username == data.username))
+    if not owner or not password_valid(data.password, owner.password_hash):
+        raise HTTPException(401, "Invalid credentials")
+    set_session(db, owner, response)
+    db.commit()
+    return {"id": owner.id, "username": owner.username}
+
+@router.post("/auth/logout", status_code=204)
+def logout(request: Request, response: Response, db: Session = Depends(get_db)):
+    raw = request.cookies.get(COOKIE)
+    if raw:
+        session = db.scalar(select(OwnerSession).where(OwnerSession.token_hash == digest(raw)))
+        if session:
+            db.delete(session)
+            db.commit()
+    response.delete_cookie(COOKIE, path="/", httponly=True,
+                           secure=settings.session_cookie_secure, samesite="strict")
+
+@router.get("/auth/me")
+def me(owner: Owner = Depends(owner_required)):
+    return {"id": owner.id, "username": owner.username}
+
+@router.post("/devices/enrollment-tokens", status_code=201)
+def issue_token(data: TokenRequest, owner: Owner = Depends(owner_required), db: Session = Depends(get_db)):
+    raw = secrets.token_urlsafe(32)
+    expires = now() + timedelta(minutes=10)
+    db.add(Enrollment(owner_id=owner.id, token_hash=digest(raw), expires_at=expires))
+    db.commit()
+    return {"token": raw, "device_name": data.device_name, "expires_at": expires.isoformat()}
+
+@router.post("/devices/enroll", status_code=201)
+def enroll(data: EnrollRequest, db: Session = Depends(get_db)):
+    item = db.scalar(select(Enrollment).where(Enrollment.token_hash == digest(data.token)))
+    if not item or item.consumed_at is not None or is_expired(item.expires_at):
+        raise HTTPException(401, "Enrollment token is invalid, expired, or already used")
+    device = Device(owner_id=item.owner_id, name=data.name, public_key=data.public_key)
+    item.consumed_at = now()
+    db.add(device)
+    db.commit()
+    return {"device_id": device.id, "name": device.name, "status": device.status}
+
+@router.get("/devices")
+def devices(owner: Owner = Depends(owner_required), db: Session = Depends(get_db)):
+    rows = db.scalars(select(Device).where(Device.owner_id == owner.id).order_by(Device.enrolled_at.desc())).all()
+    return [{"id": d.id, "name": d.name, "status": d.status, "enrolled_at": d.enrolled_at} for d in rows]
