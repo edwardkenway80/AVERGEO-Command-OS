@@ -108,13 +108,14 @@ async def poll_agent(request: Request, db: Session = Depends(get_db)) -> dict[st
         raise HTTPException(405, "Only POST is supported")
     body = await request.body()
     device = _authenticate_and_consume(request, body, db)
+    # Commit the nonce before interpreting the payload: even authenticated but
+    # malformed requests must not be replayable.
+    db.commit()
     try:
         payload = json.loads(body or b"{}")
     except (json.JSONDecodeError, UnicodeDecodeError):
-        db.rollback()
         raise HTTPException(400, "Agent request body must be valid JSON")
     if not isinstance(payload, dict) or payload.get("protocol_version") != 1:
-        db.rollback()
         raise HTTPException(422, "Unsupported agent polling payload")
     db.add(AuditLog(action="agent.poll", resource_type="device", resource_id=device.id,
                     outcome="success", details="Authenticated poll; no command dispatch enabled."))
