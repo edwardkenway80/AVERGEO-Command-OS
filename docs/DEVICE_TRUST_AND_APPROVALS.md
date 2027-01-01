@@ -19,6 +19,7 @@ Endpoints:
 ## Security limitations
 - Approval creation and consumption are currently owner-session operations. They are not yet wired to an agent execution endpoint.
 - Device challenge verification is not yet bound to request signatures, timestamps, or a persistent device session.
-- CSRF protection, rate limiting, login lockout, and automated security event retention remain future work.
+- Cookie-authenticated owner endpoints reject a supplied Origin that is not in `CORS_ORIGINS`, and reject browser requests marked `Sec-Fetch-Site: cross-site`. Requests without Origin metadata remain supported for non-browser clients; deployments should keep the API private and configure explicit allowed origins.
+- Login rate limiting, account lockout, and automated security event retention remain future work.
 - No shell, filesystem, deployment, or external-service execution endpoint is introduced.
 - Use HTTPS and set `SESSION_COOKIE_SECURE=true` outside local development.
