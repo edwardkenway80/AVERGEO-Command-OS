@@ -1,4 +1,5 @@
 import base64
+from contextlib import contextmanager
 import hashlib
 import json
 import secrets
@@ -41,26 +42,27 @@ def _signed_headers(private_key, device_id, body, *, path="/api/v1/agent/gateway
     }
 
 
+@contextmanager
 def _enrolled_client(monkeypatch):
     monkeypatch.setattr(settings, "owner_bootstrap_key", "test-bootstrap-secret")
     monkeypatch.setattr(settings, "session_cookie_secure", False)
-    client = TestClient(app)
-    boot = client.post("/api/v1/auth/bootstrap", json={
-        "bootstrap_key": "test-bootstrap-secret",
-        "username": "owner",
-        "password": "long-test-password-123",
-    })
-    assert boot.status_code == 201
-    private = Ed25519PrivateKey.generate()
-    public = private.public_key().public_bytes(
-        encoding=serialization.Encoding.Raw, format=serialization.PublicFormat.Raw
-    )
-    token = client.post("/api/v1/devices/enrollment-tokens", json={"device_name": "Test agent"}).json()["token"]
-    enrolled = client.post("/api/v1/devices/enroll", json={
-        "token": token, "name": "Test agent", "public_key": base64.b64encode(public).decode()
-    })
-    assert enrolled.status_code == 201
-    return client, private, enrolled.json()["device_id"]
+    with TestClient(app) as client:
+        boot = client.post("/api/v1/auth/bootstrap", json={
+            "bootstrap_key": "test-bootstrap-secret",
+            "username": "owner",
+            "password": "long-test-password-123",
+        })
+        assert boot.status_code == 201
+        private = Ed25519PrivateKey.generate()
+        public = private.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw, format=serialization.PublicFormat.Raw
+        )
+        token = client.post("/api/v1/devices/enrollment-tokens", json={"device_name": "Test agent"}).json()["token"]
+        enrolled = client.post("/api/v1/devices/enroll", json={
+            "token": token, "name": "Test agent", "public_key": base64.b64encode(public).decode()
+        })
+        assert enrolled.status_code == 201
+        yield client, private, enrolled.json()["device_id"]
 
 
 def test_signed_poll_returns_no_commands_and_rejects_replay(monkeypatch):
