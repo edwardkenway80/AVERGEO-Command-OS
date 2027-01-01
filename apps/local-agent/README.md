@@ -22,3 +22,5 @@ pytest -q
 The server transport, device-signed request protocol, Windows DPAPI key storage, and approval-bound execution adapter are intentionally not enabled yet. They must be added and tested before this agent can connect to a server or perform side effects.
 
 CI validates the capability package independently from the API and dashboard.
+
+The package is intentionally non-executing until the signed transport and approval gate are implemented.
