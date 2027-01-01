@@ -27,7 +27,7 @@ def canonical_json(value: dict) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
 
 
-def verify_signed_request(request: Request, db: Session) -> Device:
+def verify_signed_request(request: Request, body: bytes, db: Session) -> Device:
     device_id = request.headers.get("x-device-id", "")
     timestamp_raw = request.headers.get("x-device-timestamp", "")
     nonce = request.headers.get("x-device-nonce", "")
@@ -46,12 +46,6 @@ def verify_signed_request(request: Request, db: Session) -> Device:
     content_length = request.headers.get("content-length")
     if content_length and content_length.isdigit() and int(content_length) > 65536:
         raise HTTPException(413, "Agent request body is too large")
-    body = request.scope.get("body")
-    # Starlette caches request.body(); await it here so the exact signed bytes are used.
-    import anyio
-    body = anyio.from_thread.run(request.body) if False else None
-    # The endpoint is async and supplies raw_body explicitly through request.state.
-    body = getattr(request.state, "signed_body", b"")
     message = {
         "body_sha256": hashlib.sha256(body).hexdigest(),
         "device_id": device_id,
@@ -85,10 +79,9 @@ def verify_signed_request(request: Request, db: Session) -> Device:
 @router.post("/poll")
 async def poll(request: Request, db: Session = Depends(get_db)):
     body = await request.body()
-    request.state.signed_body = body
     if len(body) > 65536:
         raise HTTPException(413, "Agent request body is too large")
-    device = verify_signed_request(request, db)
+    device = verify_signed_request(request, body, db)
     # V0.7 deliberately returns no work. Capability dispatch is a later phase
     # and must pass policy evaluation and exact approval checks independently.
     return {"device_id": device.id, "server_time": int(time.time()), "commands": []}
