@@ -3,23 +3,25 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.database import Base, engine
-from app import models, identity  # noqa: F401
+from app import models, identity, agent_gateway  # noqa: F401
 from app.routes import router
 from app.identity import router as identity_router
+from app.agent_gateway import router as agent_gateway_router
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
     yield
 
-app = FastAPI(title=settings.app_name, version="0.3.0", description="Private Business & Intelligence Operating System", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="0.4.0", description="Private Business & Intelligence Operating System", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins, allow_credentials=True,
                    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-                   allow_headers=["Content-Type", "X-API-Key"])
+                   allow_headers=["Content-Type", "X-API-Key", "X-Agent-Device", "X-Agent-Timestamp", "X-Agent-Nonce", "X-Agent-Signature"])
 
 @app.get("/api/v1/health", tags=["system"])
 async def health() -> dict[str, str]:
-    return {"status": "ok", "service": "avergeo-command-os-api", "version": "0.3.0"}
+    return {"status": "ok", "service": "avergeo-command-os-api", "version": "0.4.0"}
 
 app.include_router(identity_router)
+app.include_router(agent_gateway_router)
 app.include_router(router)
