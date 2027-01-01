@@ -1,4 +1,7 @@
 import base64
+from datetime import datetime, timedelta, timezone
+
+import app.identity as identity_module
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -39,6 +42,26 @@ def test_bootstrap_login_and_logout(monkeypatch):
         assert client.get("/api/v1/auth/me").status_code == 401
         assert client.post("/api/v1/auth/login", json={"username":"owner","password":data["password"]}).status_code == 200
 
+def test_cookie_authenticated_endpoints_reject_cross_origin_requests(monkeypatch):
+    with owner_client(monkeypatch) as client:
+        headers = {
+            "Origin": "https://attacker.example",
+            "Sec-Fetch-Site": "cross-site",
+        }
+        assert client.post("/api/v1/auth/login", json={
+            "username": "owner",
+            "password": "long-test-password-123",
+        }, headers=headers).status_code == 403
+        assert client.post("/api/v1/auth/logout", headers=headers).status_code == 403
+        assert client.post("/api/v1/approvals", json={
+            "action": "file.write",
+            "resource": "workspace/test.txt",
+            "parameters": {},
+        }, headers=headers).status_code == 403
+        # Same-origin/local clients without browser origin metadata remain supported.
+        assert client.get("/api/v1/auth/me").status_code == 200
+
+
 def test_device_enrollment_challenge_signature_and_revocation(monkeypatch):
     with owner_client(monkeypatch) as client:
         private_key = Ed25519PrivateKey.generate()
@@ -65,6 +88,11 @@ def test_device_enrollment_challenge_signature_and_revocation(monkeypatch):
         challenge_response = client.post(f"/api/v1/devices/{device_id}/challenge")
         assert challenge_response.status_code == 201
         challenge = challenge_response.json()
+        invalid_signature = base64.b64encode(b"\x00" * 64).decode()
+        rejected = client.post(f"/api/v1/devices/{device_id}/verify", json={
+            "challenge": challenge["challenge"], "signature": invalid_signature,
+        })
+        assert rejected.status_code == 401
         signature = base64.b64encode(private_key.sign(challenge["challenge"].encode())).decode()
         verified = client.post(f"/api/v1/devices/{device_id}/verify", json={
             "challenge": challenge["challenge"], "signature": signature,
@@ -75,6 +103,30 @@ def test_device_enrollment_challenge_signature_and_revocation(monkeypatch):
         }).status_code == 401
         assert client.post(f"/api/v1/devices/{device_id}/revoke").json()["status"] == "revoked"
         assert client.post(f"/api/v1/devices/{device_id}/challenge").status_code == 404
+
+def test_expired_device_challenge_is_rejected(monkeypatch):
+    with owner_client(monkeypatch) as client:
+        private_key = Ed25519PrivateKey.generate()
+        public_bytes = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        issued = client.post("/api/v1/devices/enrollment-tokens", json={"device_name":"Test device"})
+        enrolled = client.post("/api/v1/devices/enroll", json={
+            "token": issued.json()["token"],
+            "name": "Test device",
+            "public_key": base64.b64encode(public_bytes).decode(),
+        })
+        device_id = enrolled.json()["device_id"]
+        challenge = client.post(f"/api/v1/devices/{device_id}/challenge").json()
+        signature = base64.b64encode(private_key.sign(challenge["challenge"].encode())).decode()
+        future = datetime.now(timezone.utc) + timedelta(minutes=3)
+        monkeypatch.setattr(identity_module, "now", lambda: future)
+        response = client.post(f"/api/v1/devices/{device_id}/verify", json={
+            "challenge": challenge["challenge"], "signature": signature,
+        })
+        assert response.status_code == 401
+
 
 def test_approval_is_bound_to_parameters_and_single_use(monkeypatch):
     with owner_client(monkeypatch) as client:
