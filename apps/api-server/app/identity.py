@@ -79,6 +79,17 @@ class Device(Base):
     status = Column(String(20), default="active", nullable=False)
     enrolled_at = Column(DateTime(timezone=True), default=now, nullable=False)
 
+
+class DeviceRequestNonce(Base):
+    __tablename__ = "device_request_nonces"
+    __table_args__ = (
+        __import__("sqlalchemy").UniqueConstraint("device_id", "nonce", name="uq_device_request_nonce"),
+    )
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    device_id = Column(String(36), ForeignKey("devices.id", ondelete="CASCADE"), nullable=False, index=True)
+    nonce = Column(String(128), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
+
 class Enrollment(Base):
     __tablename__ = "device_enrollments"
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
