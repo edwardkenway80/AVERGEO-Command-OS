@@ -25,8 +25,20 @@ def _windows_dpapi(data: bytes, *, protect: bool, entropy: bytes | None = None) 
         raise DPAPIError("Windows DPAPI is available only on Windows")
     crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    crypt32.CryptProtectData.argtypes = [
+        ctypes.POINTER(_DATA_BLOB), wintypes.LPCWSTR, ctypes.POINTER(_DATA_BLOB),
+        wintypes.LPVOID, wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(_DATA_BLOB),
+    ]
+    crypt32.CryptProtectData.restype = wintypes.BOOL
+    crypt32.CryptUnprotectData.argtypes = [
+        ctypes.POINTER(_DATA_BLOB), ctypes.POINTER(wintypes.LPWSTR), ctypes.POINTER(_DATA_BLOB),
+        wintypes.LPVOID, wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(_DATA_BLOB),
+    ]
+    crypt32.CryptUnprotectData.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [wintypes.HLOCAL]
+    kernel32.LocalFree.restype = wintypes.HLOCAL
     source, source_buffer = _blob(data)
-    entropy_blob = _blob(entropy)[0] if entropy else _DATA_BLOB(0, None)
+    entropy_blob, entropy_buffer = _blob(entropy) if entropy else (_DATA_BLOB(0, None), None)
     output = _DATA_BLOB()
     if protect:
         ok = crypt32.CryptProtectData(ctypes.byref(source), "AVERGEO Command OS device key",
