@@ -242,7 +242,14 @@ def verify_device(device_id: str, data: ChallengeVerify, db: Session = Depends(g
         Ed25519PublicKey.from_public_bytes(public_key).verify(signature, data.challenge.encode())
     except (ValueError, TypeError, InvalidSignature):
         raise HTTPException(401, "Device signature verification failed")
-    challenge.consumed_at = now()
+    consumed = db.execute(update(DeviceChallenge).where(
+        DeviceChallenge.id == challenge.id,
+        DeviceChallenge.consumed_at.is_(None),
+        DeviceChallenge.expires_at > now(),
+    ).values(consumed_at=now()))
+    if consumed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(409, "Challenge was already consumed")
     db.commit()
     return {"verified": True, "device_id": device.id}
 
