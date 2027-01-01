@@ -242,11 +242,14 @@ def verify_device(device_id: str, data: ChallengeVerify, db: Session = Depends(g
         Ed25519PublicKey.from_public_bytes(public_key).verify(signature, data.challenge.encode())
     except (ValueError, TypeError, InvalidSignature):
         raise HTTPException(401, "Device signature verification failed")
-    consumed = db.execute(update(DeviceChallenge).where(
-        DeviceChallenge.id == challenge.id,
-        DeviceChallenge.consumed_at.is_(None),
-        DeviceChallenge.expires_at > now(),
-    ).values(consumed_at=now()).execution_options(synchronize_session=False))
+    consumed = db.execute(
+        update(DeviceChallenge).where(
+            DeviceChallenge.id == challenge.id,
+            DeviceChallenge.consumed_at.is_(None),
+            DeviceChallenge.expires_at > now(),
+        ).values(consumed_at=now()),
+        execution_options={"synchronize_session": False},
+    )
     if consumed.rowcount != 1:
         db.rollback()
         raise HTTPException(409, "Challenge was already consumed")
@@ -282,15 +285,18 @@ def list_approvals(owner: Owner = Depends(owner_required), db: Session = Depends
 @router.post("/approvals/{approval_id}/consume")
 def consume_approval(approval_id: str, data: ApprovalConsume,
                      owner: Owner = Depends(owner_required), db: Session = Depends(get_db)):
-    result = db.execute(update(Approval).where(
-        Approval.id == approval_id,
-        Approval.owner_id == owner.id,
-        Approval.action == data.action,
-        Approval.resource == data.resource,
-        Approval.parameters_hash == parameters_digest(data.parameters),
-        Approval.consumed_at.is_(None),
-        Approval.expires_at > now(),
-    ).values(consumed_at=now()).execution_options(synchronize_session=False))
+    result = db.execute(
+        update(Approval).where(
+            Approval.id == approval_id,
+            Approval.owner_id == owner.id,
+            Approval.action == data.action,
+            Approval.resource == data.resource,
+            Approval.parameters_hash == parameters_digest(data.parameters),
+            Approval.consumed_at.is_(None),
+            Approval.expires_at > now(),
+        ).values(consumed_at=now()),
+        execution_options={"synchronize_session": False},
+    )
     if result.rowcount != 1:
         db.rollback()
         raise HTTPException(409, "Approval does not match, has expired, or was already consumed")
