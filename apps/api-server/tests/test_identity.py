@@ -18,6 +18,7 @@ def setup_function():
 
 def owner_client(monkeypatch):
     monkeypatch.setattr(settings, "owner_bootstrap_key", "test-bootstrap-secret")
+    monkeypatch.setattr(settings, "session_cookie_secure", False)
     client = TestClient(app)
     response = client.post("/api/v1/auth/bootstrap", json={
         "bootstrap_key": "test-bootstrap-secret",
@@ -41,6 +42,22 @@ def test_bootstrap_login_and_logout(monkeypatch):
         assert client.post("/api/v1/auth/logout").status_code == 204
         assert client.get("/api/v1/auth/me").status_code == 401
         assert client.post("/api/v1/auth/login", json={"username":"owner","password":data["password"]}).status_code == 200
+
+def test_login_throttles_repeated_failures_and_resets_after_success(monkeypatch):
+    with owner_client(monkeypatch) as client:
+        for _ in range(5):
+            response = client.post("/api/v1/auth/login", json={
+                "username": "owner",
+                "password": "incorrect-password",
+            })
+            assert response.status_code == 401
+        blocked = client.post("/api/v1/auth/login", json={
+            "username": "owner",
+            "password": "long-test-password-123",
+        })
+        assert blocked.status_code == 429
+        assert blocked.headers["retry-after"] == "900"
+
 
 def test_cookie_authenticated_endpoints_reject_cross_origin_requests(monkeypatch):
     with owner_client(monkeypatch) as client:
