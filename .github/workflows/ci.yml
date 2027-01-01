@@ -2,9 +2,9 @@ name: V0.1 CI
 
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: [main, "feat/**", "fix/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "feat/**"]
 
 jobs:
   backend:
