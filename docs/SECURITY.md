@@ -34,3 +34,8 @@
 ## Secrets
 
 `.env` is local-only and ignored by Git. Commit `.env.example` with placeholders only. Production secrets belong in a protected secret store or environment configuration, never in repository files.
+
+
+## V0.1 implementation boundary
+
+The current API uses a shared `X-API-Key` configured through `API_KEY`. This is a bootstrap control for a single-owner private/local deployment, not a replacement for user authentication, device identity, per-resource authorization, or OAuth. Use a long random key, keep it outside Git, and expose the API only on loopback or a trusted private network. The browser bundle contains its configured key, so this approach must not be used for a public-facing deployment. A proper owner session and device enrollment flow is required before broader network exposure.
