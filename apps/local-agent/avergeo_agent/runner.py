@@ -11,6 +11,8 @@ from avergeo_agent.journal import ExecutionJournal
 from avergeo_agent.transport import AgentTransportError, SignedHTTPTransport
 
 LEASE_SAFETY_SECONDS = 15
+HEARTBEAT_INTERVAL_SECONDS = 30
+AGENT_VERSION = "0.4.0"
 
 
 def _lease_remaining(value: str) -> float:
@@ -32,6 +34,18 @@ class AgentRunner:
         self.poll_interval = max(2.0, poll_interval)
         self.stop_event = stop_event or threading.Event()
         self.sleep, self.random_value = sleep, random_value
+        self._last_heartbeat = 0.0
+
+    def send_heartbeat(self) -> None:
+        response = self.transport.post("/api/v1/agent/gateway/heartbeat", {
+            "protocol_version": 1,
+            "agent_version": AGENT_VERSION,
+            "status": "running",
+            "capabilities": ["agent.health", "workspace.list"],
+        })
+        if response.get("device_id") != self.transport.device_id or response.get("status") != "accepted":
+            raise AgentTransportError("Gateway heartbeat acknowledgement is invalid")
+        self._last_heartbeat = time.monotonic()
 
     def _submit(self, job_id: str, lease_token: str, value: dict[str, Any]) -> bool:
         payload = {"job_id": job_id, "lease_token": lease_token,
@@ -101,6 +115,8 @@ class AgentRunner:
         failures = 0
         while not self.stop_event.is_set():
             try:
+                if time.monotonic() - self._last_heartbeat >= HEARTBEAT_INTERVAL_SECONDS:
+                    self.send_heartbeat()
                 self._flush_pending()
                 response = self.transport.post("/api/v1/agent/gateway/poll", {"protocol_version": 1})
                 if response.get("protocol_version") != 1 or response.get("device_id") != self.transport.device_id:

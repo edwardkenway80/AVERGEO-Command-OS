@@ -9,13 +9,13 @@ A private hybrid local/server control plane for projects, connected accounts, AI
 - Autonomy: mixed permissions; read-only actions may run automatically, sensitive actions require exact owner approval, destructive or arbitrary shell actions are denied
 - Scope: personal operating system, not a public SaaS
 - Architecture: modular monolith first
-- Current development: V1.4 Security & Governance Center
+- Current development: V1.5 Agent Operations & Observability
 
 ## Current implementation
 - FastAPI API and React + TypeScript dashboard
 - Single-owner bootstrap and password-based sign-in
 - HttpOnly, SameSite=Strict owner session cookies with origin checks and login throttling
-- Owner-governed device enrollment, Ed25519 challenge verification and device revocation
+- Owner-governed device enrollment, Ed25519 challenge verification, signed heartbeats and device revocation
 - Exact-parameter, expiring, single-use approvals
 - Projects, tasks, audit timeline and durable agent job queue
 - Restricted Windows Local Agent runner with outbound signed transport
@@ -38,6 +38,7 @@ docs/               Product, architecture, security and development docs
 - [Database ERD](docs/ERD.md)
 - [Security Model](docs/SECURITY.md)
 - [V1.4 Security & Governance](docs/SECURITY_GOVERNANCE_V1.4.md)
+- [V1.5 Agent Operations & Observability](docs/AGENT_OPERATIONS_V1.5.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Windows development setup](docs/DEVELOPMENT.md)
 

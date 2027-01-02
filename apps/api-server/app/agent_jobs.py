@@ -15,6 +15,9 @@ from app.identity import Approval, Owner, owner_required, parameters_digest, now
 from app.models import AuditLog
 from app.agent_policy import evaluate_action
 
+EXECUTABLE_ACTIONS = {"agent.health", "workspace.list"}
+MAX_JOB_ATTEMPTS = 5
+
 router = APIRouter(prefix="/api/v1/agent/jobs", tags=["agent jobs"])
 
 
@@ -55,7 +58,8 @@ def _job_out(job: AgentJob) -> dict[str, Any]:
         "job_id": job.id, "action": job.action, "resource": job.resource,
         "parameters": json.loads(job.parameters_json), "status": job.status,
         "target_device_id": job.target_device_id, "approval_id": job.approval_id,
-        "attempts": job.attempts, "lease_expires_at": job.lease_expires_at,
+        "attempts": job.attempts, "result": json.loads(job.result_json) if job.result_json else None,
+        "lease_expires_at": job.lease_expires_at,
         "leased_device_id": job.leased_device_id, "execution_started_at": job.execution_started_at,
         "created_at": job.created_at,
     }
@@ -123,3 +127,33 @@ def list_jobs(owner: Owner = Depends(owner_required), db: Session = Depends(get_
     jobs = db.scalars(select(AgentJob).where(AgentJob.owner_id == owner.id)
                       .order_by(AgentJob.created_at.desc()).limit(200)).all()
     return [_job_out(job) for job in jobs]
+
+@router.get("/operations")
+def operations(owner: Owner = Depends(owner_required), db: Session = Depends(get_db)):
+    jobs = db.scalars(select(AgentJob).where(AgentJob.owner_id == owner.id)).all()
+    counts = {state: sum(1 for job in jobs if job.status == state)
+              for state in ("pending_approval", "queued", "leased", "running", "succeeded", "failed")}
+    return {"counts": counts, "total": len(jobs), "max_attempts": MAX_JOB_ATTEMPTS}
+
+
+@router.post("/{job_id}/retry")
+def retry_job(job_id: str, owner: Owner = Depends(owner_required), db: Session = Depends(get_db)):
+    job = db.scalar(select(AgentJob).where(AgentJob.id == job_id, AgentJob.owner_id == owner.id))
+    if not job:
+        raise HTTPException(404, "Job not found")
+    if job.status != "failed":
+        raise HTTPException(409, "Only failed jobs can be retried")
+    if job.action not in EXECUTABLE_ACTIONS:
+        raise HTTPException(403, "This agent version cannot execute the job action")
+    changed = db.execute(update(AgentJob).where(
+        AgentJob.id == job.id, AgentJob.owner_id == owner.id, AgentJob.status == "failed"
+    ).values(status="queued", attempts=0, result_json=None, lease_token_hash=None,
+             lease_expires_at=None, leased_device_id=None, execution_started_at=None, updated_at=now()),
+       execution_options={"synchronize_session": False})
+    if changed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(409, "Job could not be retried")
+    db.add(AuditLog(action="agent.job.retried", resource_type="agent_job", resource_id=job.id,
+                    outcome="success", details="Owner manually requeued a failed read-only job."))
+    db.commit()
+    return {"job_id": job.id, "status": "queued", "attempts": 0}

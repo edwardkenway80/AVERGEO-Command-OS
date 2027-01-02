@@ -21,7 +21,7 @@ export const authApi = {
   bootstrap:(bootstrap_key:string,username:string,password:string)=>request<Owner>("/auth/bootstrap",{method:"POST",body:JSON.stringify({bootstrap_key,username,password})}),
   logout:()=>request<void>("/auth/logout",{method:"POST"}),
 };
-export type Device = {id:string;name:string;status:string;enrolled_at:string};
+export type Device = {id:string;name:string;status:string;enrolled_at:string;last_seen_at:string|null;online:boolean;agent_version:string|null;agent_status:string|null;capabilities:string[]};
 export type Approval = {approval_id:string;action:string;resource:string;expires_at:string;consumed:boolean;expired:boolean};
 export const securityApi = {
   devices:()=>request<Device[]>("/devices"),
@@ -29,7 +29,9 @@ export const securityApi = {
   issueEnrollmentToken:(device_name:string)=>request<{token:string;device_name:string;expires_at:string}>("/devices/enrollment-tokens",{method:"POST",body:JSON.stringify({device_name})}),
   approvals:()=>request<Approval[]>("/approvals"),
   createApproval:(action:string,resource:string,parameters:Record<string,unknown>,ttl_seconds:number)=>request<{approval_id:string;action:string;resource:string;expires_at:string;single_use:boolean}>("/approvals",{method:"POST",body:JSON.stringify({action,resource,parameters,ttl_seconds})}),
-  jobs:()=>request<Array<{job_id:string;action:string;resource:string;status:string;created_at:string}>>("/agent/jobs"),
+  jobs:()=>request<Array<{job_id:string;action:string;resource:string;status:string;created_at:string;attempts:number;result?:Record<string,unknown>|null;leased_device_id?:string|null}>>("/agent/jobs"),
+  operations:()=>request<{counts:Record<string,number>;total:number;max_attempts:number}>("/agent/jobs/operations"),
+  retryJob:(job_id:string)=>request<{job_id:string;status:string;attempts:number}>(`/agent/jobs/${encodeURIComponent(job_id)}/retry`,{method:"POST"}),
   authorizeJob:(job_id:string,approval_id:string)=>request<{job_id:string;status:string}>(`/agent/jobs/${encodeURIComponent(job_id)}/authorize`,{method:"POST",body:JSON.stringify({approval_id})}),
 };
 export type Project = {id:string;name:string;slug:string;description:string|null;category:string;status:string;repository_url:string|null;local_path:string|null;created_at:string;updated_at:string};

@@ -169,3 +169,33 @@ def test_result_schema_and_oversized_body_are_rejected(monkeypatch):
         huge = b"x" * (16 * 1024 + 1)
         headers = _signed_headers(private, device_id, huge)
         assert client.post("/api/v1/agent/gateway/poll", content=huge, headers=headers).status_code == 413
+
+
+def test_signed_heartbeat_updates_device_runtime_status(monkeypatch):
+    with _enrolled_client(monkeypatch) as (client, private, device_id):
+        response = _signed_post(client, private, device_id, "/api/v1/agent/gateway/heartbeat", {
+            "protocol_version": 1,
+            "agent_version": "0.4.0",
+            "status": "running",
+            "capabilities": ["agent.health", "workspace.list"],
+        })
+        assert response.status_code == 200
+        assert response.json()["status"] == "accepted"
+        devices = client.get("/api/v1/devices")
+        assert devices.status_code == 200
+        device = next(item for item in devices.json() if item["id"] == device_id)
+        assert device["online"] is True
+        assert device["agent_version"] == "0.4.0"
+        assert device["agent_status"] == "running"
+        assert device["capabilities"] == ["agent.health", "workspace.list"]
+
+
+def test_signed_heartbeat_rejects_unknown_capabilities(monkeypatch):
+    with _enrolled_client(monkeypatch) as (client, private, device_id):
+        response = _signed_post(client, private, device_id, "/api/v1/agent/gateway/heartbeat", {
+            "protocol_version": 1,
+            "agent_version": "0.4.0",
+            "status": "running",
+            "capabilities": ["shell.execute"],
+        })
+        assert response.status_code == 422
