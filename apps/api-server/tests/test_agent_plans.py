@@ -225,7 +225,7 @@ def test_multi_agent_workflow_is_bounded_advisory_and_idempotent(monkeypatch):
         body = result.json()
         assert body["rounds"] == 5
         assert body["max_rounds"] == 5
-        assert body["stages"] ["stages"][-1]["role"] == "result_verifier"
+        assert body["stages"]["stages"][-1]["role"] == "result_verifier"
         assert body["stages"]["actions_taken"] is False
         assert body["stages"]["execution_dispatched"] is False
         assert len(calls) == 5
