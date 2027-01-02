@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import re
+import secrets
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -13,12 +14,13 @@ from typing import Any
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import Column, DateTime, ForeignKey, String, UniqueConstraint, delete, select
+from sqlalchemy import Column, DateTime, ForeignKey, String, UniqueConstraint, delete, select, update, or_, and_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import Base, get_db
 from app.identity import Device
+from app.agent_jobs import AgentJob
 from app.models import AuditLog
 
 router = APIRouter(prefix="/api/v1/agent/gateway", tags=["local agent gateway"])
@@ -117,13 +119,75 @@ async def poll_agent(request: Request, db: Session = Depends(get_db)) -> dict[st
         raise HTTPException(400, "Agent request body must be valid JSON")
     if not isinstance(payload, dict) or payload.get("protocol_version") != 1:
         raise HTTPException(422, "Unsupported agent polling payload")
+    now_dt = utc_now()
+    # Expired leases return to the queue. Claiming uses a conditional UPDATE,
+    # so concurrent workers cannot lease the same job successfully.
+    db.execute(update(AgentJob).where(
+        AgentJob.status == "leased", AgentJob.lease_expires_at <= now_dt
+    ).values(status="queued", lease_token_hash=None, lease_expires_at=None))
+    candidates = db.scalars(select(AgentJob).where(
+        AgentJob.status == "queued",
+        or_(AgentJob.target_device_id.is_(None), AgentJob.target_device_id == device.id),
+    ).order_by(AgentJob.created_at.asc()).limit(10)).all()
+    leased = []
+    for job in candidates:
+        raw_lease = secrets.token_urlsafe(32)
+        claimed = db.execute(update(AgentJob).where(
+            AgentJob.id == job.id, AgentJob.status == "queued"
+        ).values(
+            status="leased",
+            lease_token_hash=hashlib.sha256(raw_lease.encode()).hexdigest(),
+            lease_expires_at=now_dt + timedelta(seconds=120),
+            attempts=AgentJob.attempts + 1,
+            updated_at=now_dt,
+        ), execution_options={"synchronize_session": False})
+        if claimed.rowcount == 1:
+            leased.append({
+                "job_id": job.id, "action": job.action, "resource": job.resource,
+                "parameters": json.loads(job.parameters_json),
+                "lease_token": raw_lease, "lease_expires_at": (now_dt + timedelta(seconds=120)).isoformat(),
+            })
     db.add(AuditLog(action="agent.poll", resource_type="device", resource_id=device.id,
-                    outcome="success", details="Authenticated poll; no command dispatch enabled."))
+                    outcome="success", details=f"Authenticated poll; {len(leased)} job lease(s) issued."))
     db.commit()
     return {
         "protocol_version": 1,
         "device_id": device.id,
         "server_time": int(time.time()),
-        "commands": [],
-        "dispatch_enabled": False,
+        "jobs": leased,
+        "execution_enabled": False,
     }
+
+
+@router.post("/complete")
+async def complete_job(request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
+    body = await request.body()
+    device = _authenticate_and_consume(request, body, db)
+    db.commit()  # nonce is consumed even when the completion payload is invalid
+    try:
+        payload = json.loads(body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise HTTPException(400, "Completion payload must be valid JSON")
+    if not isinstance(payload, dict) or set(payload) != {"job_id", "lease_token"}:
+        raise HTTPException(422, "Expected job_id and lease_token only")
+    job_id, lease_token = payload.get("job_id"), payload.get("lease_token")
+    if not isinstance(job_id, str) or not isinstance(lease_token, str) or len(lease_token) < 32:
+        raise HTTPException(422, "Invalid completion credentials")
+    token_hash = hashlib.sha256(lease_token.encode()).hexdigest()
+    job = db.scalar(select(AgentJob).where(
+        AgentJob.id == job_id,
+        AgentJob.status == "leased",
+        AgentJob.lease_token_hash == token_hash,
+        AgentJob.lease_expires_at > utc_now(),
+        or_(AgentJob.target_device_id.is_(None), AgentJob.target_device_id == device.id),
+    ))
+    if not job:
+        raise HTTPException(409, "Job lease is invalid, expired, or belongs to another device")
+    job.status = "completed"
+    job.lease_token_hash = None
+    job.lease_expires_at = None
+    job.updated_at = utc_now()
+    db.add(AuditLog(action="agent.job.acknowledged", resource_type="agent_job", resource_id=job.id,
+                    outcome="success", details="Agent acknowledged receipt; no job code was executed."))
+    db.commit()
+    return {"job_id": job.id, "status": "completed", "executed": False}
