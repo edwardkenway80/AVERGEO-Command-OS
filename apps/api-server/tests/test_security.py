@@ -3,6 +3,12 @@ from contextlib import contextmanager
 from fastapi.testclient import TestClient
 from app.main import app
 from app.config import settings
+from app.database import Base, engine
+
+
+def setup_function():
+    Base.metadata.drop_all(bind=engine)
+    Base.metadata.create_all(bind=engine)
 
 
 @contextmanager
