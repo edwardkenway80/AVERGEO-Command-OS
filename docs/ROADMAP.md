@@ -3,19 +3,29 @@
 ## V0.1 — Foundation
 - FastAPI API, React dashboard, projects, tasks, audit log, CI.
 ## V0.2 — Agent governance
-- Default-deny action registry and policy evaluation endpoints. No execution endpoints.
+- Default-deny action registry and policy evaluation endpoints.
 ## V0.3 — Owner identity and device enrollment
-- Single-owner bootstrap protected by a server-side secret.
-- Salted password hashing and opaque HttpOnly sessions.
-- One-time, expiring device enrollment tokens and device registry.
+- Single-owner bootstrap, password hashing, HttpOnly sessions and one-time device enrollment.
 ## V0.4 — Device trust and approval records
-- Ed25519 challenge-response verification for enrolled devices.
-- Owner-controlled device revocation.
-- Exact action/resource/parameter-bound approvals with short expiry and one-time consumption.
-- No agent execution or filesystem access.
+- Ed25519 challenge-response, device revocation and exact-bound approvals.
 ## V0.5 — Authentication hardening and Local Agent foundation
-- Persisted owner login throttling and secure-by-default session cookies.
-- Restricted local capability runtime with explicit workspace roots and path traversal protection.
-- Read-only workspace metadata listing; no file-content reads, shell, writes, or deletes.
-- CI coverage for the isolated local-agent package.
-- Next: device-signed outbound transport, replay protection, Windows DPAPI key storage, and approval-bound execution.
+- Login throttling and restricted local read-only capability runtime.
+## V0.6 — Signed agent transport
+- Device-signed outbound protocol and protected Windows key storage.
+## V0.7 — Secure agent gateway
+- Signed gateway requests, replay protection and device-bound polling.
+## V0.8 — Agent job queue and approval binding
+- Owner-controlled job queue, approval binding and receipt lifecycle.
+## V0.9 — Restricted Local Agent execution runtime
+- Strict read-only executor and signed job lifecycle for explicitly supported actions.
+## V1.0 — Command Center UI
+- Command Center identity, hybrid navigation and light/dark themes.
+- Responsive dashboard shell, API-backed overview, project/task views and audit timeline.
+- Navigation foundations for agents, automations, integrations, approvals, knowledge and settings.
+- Planned modules remain clearly marked until their services are implemented.
+## Next — Windows Agent Service
+- Supervised outbound-only Windows runner connecting signed gateway to restricted executor.
+- Durable execution journal, retry discipline and service lifecycle.
+- End-to-end tests before claiming unattended operation.
+## Later
+- AI provider adapters and orchestration; OAuth integrations; approval center; automation engine; knowledge base; notifications.
