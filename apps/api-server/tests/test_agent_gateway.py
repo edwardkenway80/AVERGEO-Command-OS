@@ -198,4 +198,4 @@ def test_signed_heartbeat_rejects_unknown_capabilities(monkeypatch):
             "status": "running",
             "capabilities": ["shell.execute"],
         })
-        assert response.status_code == 200
+        assert response.status_code == 422
