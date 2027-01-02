@@ -8,6 +8,7 @@ import signal
 import sys
 import threading
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -30,6 +31,11 @@ def _app_dir() -> Path:
 def enroll(args: argparse.Namespace) -> int:
     if os.name != "nt":
         raise SystemExit("Device enrollment requires Windows DPAPI.")
+    parsed = urlsplit(args.server)
+    if parsed.scheme != "https" and not (parsed.scheme == "http" and parsed.hostname in {"127.0.0.1", "localhost", "::1"}):
+        raise SystemExit("Enrollment requires HTTPS; HTTP is allowed only for loopback development.")
+    if parsed.query or parsed.fragment or not parsed.netloc:
+        raise SystemExit("Server URL must be an origin/base URL without query or fragment.")
     app_dir = _app_dir()
     app_dir.mkdir(parents=True, exist_ok=True)
     key_path = app_dir / "device-key.dpapi"
@@ -54,9 +60,10 @@ def enroll(args: argparse.Namespace) -> int:
         if not separator or not name or not path:
             raise SystemExit("Workspace entries must use name=absolute-path.")
         roots.append({"name": name, "path": str(Path(path).expanduser().resolve(strict=True))})
-    config = AgentConfig(args.server, data["device_id"], key_path, app_dir / "execution-journal.sqlite3",
-                         tuple(__import__("avergeo_agent.capabilities", fromlist=["WorkspaceRoot"]).WorkspaceRoot(x["name"], Path(x["path"])) for x in roots),
-                         args.interval)
+    from avergeo_agent.capabilities import WorkspaceRoot
+    config = AgentConfig(args.server.rstrip("/"), data["device_id"], key_path, app_dir / "execution-journal.sqlite3",
+                         tuple(WorkspaceRoot(x["name"], Path(x["path"])) for x in roots),
+                         max(2.0, args.interval))
     config.save(args.config)
     print(f"Enrolled device {data['device_id']}. Configuration saved to {args.config}.")
     return 0
