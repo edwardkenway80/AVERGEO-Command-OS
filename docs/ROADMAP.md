@@ -74,7 +74,13 @@
 - Owner-triggered retry only; no autonomous retries or policy/approval bypass.
 - No automatic plan mutation or execution based on AI recommendations.
 
-## V1.8 — Autonomous Workflow Orchestration\n- Bounded five-stage coordinator: goal analyst, planner, risk reviewer, execution monitor and result verifier.\n- Persisted, owner-scoped, idempotent workflow reviews with a five-round maximum.\n- Validated stage outputs and bounded plan context; invalid dependencies stop orchestration.\n- Advisory-only: no dispatch, retry, approval, policy change or Local Agent capability expansion.\n\n## Later
+## V1.8 — Autonomous Workflow Orchestration
+- Bounded five-stage coordinator: goal analyst, planner, risk reviewer, execution monitor and result verifier.
+- Persisted, owner-scoped, idempotent workflow reviews with a five-round maximum.
+- Validated stage outputs and bounded plan context; invalid dependencies stop orchestration.
+- Advisory-only: no dispatch, retry, approval, policy change or Local Agent capability expansion.
+
+## Later
 - Native Windows Service installation with explicit service identity and DPAPI provisioning.
 - Device-bound execution-time approval grants for future approved write capabilities.
 - OAuth integrations, automation engine, knowledge base and notifications.
