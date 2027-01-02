@@ -65,14 +65,14 @@ def _enrolled_client(monkeypatch):
         yield client, private, enrolled.json()["device_id"]
 
 
-def test_signed_poll_returns_no_commands_and_rejects_replay(monkeypatch):
+def test_signed_poll_returns_no_jobs_and_rejects_replay(monkeypatch):
     with _enrolled_client(monkeypatch) as (client, private, device_id):
         body = b'{"protocol_version":1}'
         headers = _signed_headers(private, device_id, body)
         response = client.post("/api/v1/agent/gateway/poll", content=body, headers=headers)
         assert response.status_code == 200
-        assert response.json()["commands"] == []
-        assert response.json()["dispatch_enabled"] is False
+        assert response.json()["jobs"] == []
+        assert response.json()["execution_enabled"] is False
         replay = client.post("/api/v1/agent/gateway/poll", content=body, headers=headers)
         assert replay.status_code == 409
 
@@ -96,3 +96,39 @@ def test_revoked_device_cannot_poll(monkeypatch):
         response = client.post("/api/v1/agent/gateway/poll", content=body,
                                headers=_signed_headers(private, device_id, body))
         assert response.status_code == 401
+
+
+
+def test_approved_job_is_leased_once_and_acknowledged_without_execution(monkeypatch):
+    with _enrolled_client(monkeypatch) as (client, private, device_id):
+        created = client.post("/api/v1/agent/jobs", json={
+            "action": "system.health", "resource": "api", "parameters": {},
+            "target_device_id": device_id,
+        })
+        assert created.status_code == 201
+        body = b'{"protocol_version":1}'
+        poll = client.post("/api/v1/agent/gateway/poll", content=body,
+                           headers=_signed_headers(private, device_id, body))
+        assert poll.status_code == 200
+        jobs = poll.json()["jobs"]
+        assert len(jobs) == 1
+        assert jobs[0]["job_id"] == created.json()["job_id"]
+        assert jobs[0]["lease_token"]
+        assert poll.json()["execution_enabled"] is False
+
+        second_poll = client.post("/api/v1/agent/gateway/poll", content=body,
+                                  headers=_signed_headers(private, device_id, body))
+        assert second_poll.status_code == 200
+        assert second_poll.json()["jobs"] == []
+
+        complete_body = json.dumps({
+            "job_id": jobs[0]["job_id"], "lease_token": jobs[0]["lease_token"]
+        }, separators=(",", ":")).encode()
+        complete = client.post("/api/v1/agent/gateway/complete", content=complete_body,
+                               headers=_signed_headers(
+                                   private, device_id, complete_body,
+                                   path="/api/v1/agent/gateway/complete"
+                               ))
+        assert complete.status_code == 200
+        assert complete.json()["status"] == "completed"
+        assert complete.json()["executed"] is False
