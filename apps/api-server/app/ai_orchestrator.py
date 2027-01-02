@@ -15,9 +15,9 @@ from app.agent_policy import evaluate_action
 from app.config import settings
 from app.database import get_db
 from app.models import AuditLog, Project, Task
-from app.security import require_api_key
+from app.identity import owner_required
 
-router = APIRouter(prefix="/api/v1/ai", tags=["AI Orchestrator"], dependencies=[Depends(require_api_key)])
+router = APIRouter(prefix="/api/v1/ai", tags=["AI Orchestrator"], dependencies=[Depends(owner_required)])
 
 AGENTS = {
     "command_assistant": {
@@ -204,4 +204,11 @@ def chat(payload: ChatRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
                              "content": json.dumps(result, ensure_ascii=False, separators=(",", ":"))})
     else:
         raise HTTPException(502, "AI tool-call limit reached; the request was stopped.")
+    db.add(AuditLog(action="ai.chat.completed", resource_type="ai_session", outcome="success",
+                    details=json.dumps({"agent_id": payload.agent_id, "model": ai.model,
+                                        "tool_count": len(tool_activity)}, separators=(",", ":"))))
+    for activity in tool_activity:
+        db.add(AuditLog(action="ai.tool.invoked", resource_type="ai_tool", outcome=activity["decision"],
+                        details=json.dumps({"agent_id": payload.agent_id, "tool": activity["tool"]}, separators=(",", ":"))))
+    db.commit()
     return {"agent_id": payload.agent_id, "model": ai.model, "reply": reply, "tool_activity": tool_activity}

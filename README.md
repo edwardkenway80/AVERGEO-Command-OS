@@ -2,20 +2,25 @@
 
 **Personal Business & Intelligence Operating System**
 
-A private, hybrid local/server operating system for managing projects, connected accounts, files, AI workspaces, agents, automations, and operational events from one place.
+A private hybrid local/server control plane for projects, connected accounts, AI workspaces, enrolled devices, governed agents and operational events.
 
 ## Product decisions
-- Deployment: Local Windows node + private server
-- Autonomy: Mixed permissions; low-risk read operations may run automatically, sensitive actions require approval
-- Scope: Personal operating system, not a public SaaS
-- Architecture: Modular monolith first
-- Current branch: `feat/v0.1-foundation`
+- Deployment: Windows local node + private server
+- Autonomy: mixed permissions; read-only actions may run automatically, sensitive actions require exact owner approval, destructive or arbitrary shell actions are denied
+- Scope: personal operating system, not a public SaaS
+- Architecture: modular monolith first
+- Current development: V1.4 Security & Governance Center
 
 ## Current implementation
-- FastAPI API with API-key protection for business endpoints
-- SQLAlchemy models for projects, tasks, and audit logs
-- Project and task CRUD endpoints
-- React + TypeScript dashboard with project/task views and activity feed
+- FastAPI API and React + TypeScript dashboard
+- Single-owner bootstrap and password-based sign-in
+- HttpOnly, SameSite=Strict owner session cookies with origin checks and login throttling
+- Owner-governed device enrollment, Ed25519 challenge verification and device revocation
+- Exact-parameter, expiring, single-use approvals
+- Projects, tasks, audit timeline and durable agent job queue
+- Restricted Windows Local Agent runner with outbound signed transport
+- Read-only GitHub Intelligence integration
+- AI Workspace with server-side OpenAI-compatible provider configuration and policy-checked read-only tools
 - SQLite local default; PostgreSQL supported through `DATABASE_URL`
 
 ## Repository layout
@@ -23,6 +28,7 @@ A private, hybrid local/server operating system for managing projects, connected
 apps/
   api-server/       FastAPI backend
   dashboard/        React + TypeScript frontend
+  local-agent/      Restricted Windows agent
 docs/               Product, architecture, security and development docs
 ```
 
@@ -31,14 +37,25 @@ docs/               Product, architecture, security and development docs
 - [System Architecture](docs/ARCHITECTURE.md)
 - [Database ERD](docs/ERD.md)
 - [Security Model](docs/SECURITY.md)
+- [V1.4 Security & Governance](docs/SECURITY_GOVERNANCE_V1.4.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Windows development setup](docs/DEVELOPMENT.md)
 
-## Run locally
-Follow [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). The dashboard is served on port 5173 and the API on port 8000.
+## Owner initialization
+1. Configure `OWNER_BOOTSTRAP_KEY` on the API server before first startup.
+2. For HTTP localhost development only, set `SESSION_COOKIE_SECURE=false`. Keep it true behind HTTPS.
+3. Open the dashboard and create the single owner account using the bootstrap key.
+4. After initialization, the bootstrap endpoint cannot create another owner. Remove or rotate the bootstrap key after the owner has been created.
+5. Sign in using the owner username and password. The dashboard uses the HttpOnly session cookie; no API key is embedded in browser JavaScript.
 
-## Security note
-The sample API key is for local development only. Replace it before use on a private network. Keep real `.env` files and database files out of Git. The Local Agent, OAuth integrations, and autonomous write-capable agents are not implemented yet.
+The dashboard sends credentialed requests to the API. Configure `CORS_ORIGINS` to the exact trusted dashboard origin(s).
+
+## Security boundaries
+- Owner sessions protect dashboard, project, task, AI, GitHub and governance APIs.
+- Device requests use signed Ed25519 envelopes and replay protection.
+- Approval records bind action, resource and canonical parameters; they are short-lived and single-use.
+- Approvals do not make denied actions executable. The current agent executor remains restricted to its explicitly supported read-only actions.
+- No arbitrary shell, arbitrary code execution, unrestricted filesystem access or public SaaS exposure is implemented.
 
 ## License
 Private project. No open-source license is granted at this stage.
