@@ -41,6 +41,7 @@ docs/               Product, architecture, security and development docs
 - [Security Model](docs/SECURITY.md)
 - [V1.4 Security & Governance](docs/SECURITY_GOVERNANCE_V1.4.md)
 - [V1.6 Agent Intelligence & Task Planning](docs/AGENT_INTELLIGENCE_TASK_PLANNING_V1.6.md)
+- [V1.7 Agent Execution Intelligence](docs/AGENT_EXECUTION_INTELLIGENCE_V1.7.md)
 - [V1.5 Agent Operations & Observability](docs/AGENT_OPERATIONS_V1.5.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Windows development setup](docs/DEVELOPMENT.md)
