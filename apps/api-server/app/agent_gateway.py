@@ -29,6 +29,7 @@ MAX_BODY_BYTES = 16 * 1024
 MAX_RESULT_BYTES = 8 * 1024
 NONCE_PATTERN = re.compile(r"^[A-Za-z0-9_-]{22,128}$")
 EXECUTABLE_ACTIONS = frozenset({"agent.health", "workspace.list"})
+MAX_JOB_ATTEMPTS = 5
 
 
 def utc_now() -> datetime:
@@ -88,6 +89,8 @@ def _authenticate_and_consume(request: Request, body: bytes, db: Session) -> Dev
         raise HTTPException(401, "Agent request signature is invalid")
 
     now_dt = utc_now()
+    device.last_seen_at = now_dt
+    device.last_ip = request.client.host if request.client else None
     db.execute(delete(AgentRequestNonce).where(AgentRequestNonce.expires_at < now_dt))
     db.add(AgentRequestNonce(
         device_id=device_id, nonce=nonce,
@@ -177,16 +180,48 @@ def _validate_result(action: str, status: Any, result: Any) -> dict[str, Any]:
     return result
 
 
+@router.post("/heartbeat")
+async def agent_heartbeat(request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
+    device, payload = await _authenticated_payload(request, db)
+    if set(payload) != {"protocol_version", "agent_version", "status", "capabilities"}:
+        raise HTTPException(422, "Invalid heartbeat payload")
+    version, status, capabilities = payload["agent_version"], payload["status"], payload["capabilities"]
+    if (payload["protocol_version"] != 1 or not isinstance(version, str)
+            or not re.fullmatch(r"[0-9A-Za-z.+_-]{1,40}", version)
+            or status not in {"running", "degraded"} or not isinstance(capabilities, list)
+            or len(capabilities) > 16 or not all(isinstance(x, str) and len(x) <= 80 for x in capabilities)):
+        raise HTTPException(422, "Heartbeat fields are invalid")
+    device.agent_version = version
+    device.agent_status = status
+    device.capabilities_json = json.dumps(capabilities, separators=(",", ":"))
+    db.add(AuditLog(action="agent.heartbeat", resource_type="device", resource_id=device.id,
+                    outcome="success", details=f"Agent {version} reported {status}; {len(capabilities)} capability identifier(s)."))
+    db.commit()
+    return {"device_id": device.id, "status": "accepted", "server_time": int(time.time())}
+
+
 @router.post("/poll")
 async def poll_agent(request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
     device, payload = await _authenticated_payload(request, db)
     if set(payload) != {"protocol_version"} or payload.get("protocol_version") != 1:
         raise HTTPException(422, "Unsupported agent polling payload")
     now_dt = utc_now()
-    db.execute(update(AgentJob).where(
-        AgentJob.status.in_(["leased", "running"]), AgentJob.lease_expires_at <= now_dt
+    exhausted = db.execute(update(AgentJob).where(
+        AgentJob.status.in_(["leased", "running"]), AgentJob.lease_expires_at <= now_dt,
+        AgentJob.attempts >= MAX_JOB_ATTEMPTS,
+    ).values(status="failed", lease_token_hash=None, lease_expires_at=None,
+             leased_device_id=None, execution_started_at=None,
+             result_json=json.dumps({"error": "LeaseAttemptsExhausted",
+                                     "message": "The job exceeded its maximum lease attempts."})))
+    requeued = db.execute(update(AgentJob).where(
+        AgentJob.status.in_(["leased", "running"]), AgentJob.lease_expires_at <= now_dt,
+        AgentJob.attempts < MAX_JOB_ATTEMPTS,
     ).values(status="queued", lease_token_hash=None, lease_expires_at=None,
              leased_device_id=None, execution_started_at=None))
+    if exhausted.rowcount or requeued.rowcount:
+        db.add(AuditLog(action="agent.jobs.lease_recovery", resource_type="agent_queue",
+                        outcome="success",
+                        details=f"Requeued {requeued.rowcount}; moved {exhausted.rowcount} to failed after {MAX_JOB_ATTEMPTS} lease attempts."))
     candidates = db.scalars(select(AgentJob).where(
         AgentJob.status == "queued",
         AgentJob.action.in_(EXECUTABLE_ACTIONS),
