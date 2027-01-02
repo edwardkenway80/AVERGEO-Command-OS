@@ -188,7 +188,8 @@ async def agent_heartbeat(request: Request, db: Session = Depends(get_db)) -> di
     version, status, capabilities = payload["agent_version"], payload["status"], payload["capabilities"]
     if (payload["protocol_version"] != 1 or not isinstance(version, str)
             or not re.fullmatch(r"[0-9A-Za-z.+_-]{1,40}", version)
-            or status not in {"running", "degraded"} or not isinstance(capabilities, list)
+            or not isinstance(status, str) or status not in {"running", "degraded"}
+            or not isinstance(capabilities, list)
             or len(capabilities) > 16 or not all(isinstance(x, str) and x in EXECUTABLE_ACTIONS for x in capabilities)):
         raise HTTPException(422, "Heartbeat fields are invalid")
     device.agent_version = version
