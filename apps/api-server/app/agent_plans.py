@@ -234,6 +234,129 @@ def advance_plan(plan_id: str, owner: Owner = Depends(owner_required), db: Sessi
     return {"plan_id": plan.id, "queued_steps": queued, "plan": _out(plan, steps)}
 
 
+
+
+class RecoveryRecommendation(BaseModel):
+    step_position: int = Field(ge=0, le=19)
+    recommendation: str = Field(min_length=3, max_length=500)
+    next_action: str = Field(pattern="^(inspect|retry_existing_job|revise_plan|request_owner_approval)$")
+    retry_job_id: str | None = Field(default=None, max_length=36)
+
+
+class ExecutionAnalysis(BaseModel):
+    assessment: str = Field(min_length=1, max_length=2000)
+    bottlenecks: list[str] = Field(default_factory=list, max_length=10)
+    recommendations: list[RecoveryRecommendation] = Field(default_factory=list, max_length=10)
+
+
+def _execution_snapshot(plan: AgentPlan, steps: list[AgentPlanStep], db: Session) -> dict[str, Any]:
+    records = []
+    counts: dict[str, int] = {}
+    failed = []
+    active = []
+    total_minutes = 0
+    for step in steps:
+        total_minutes += step.estimated_minutes
+        job = db.get(AgentJob, step.job_id) if step.job_id else None
+        status = step.status
+        counts[status] = counts.get(status, 0) + 1
+        result = json.loads(job.result_json) if job and job.result_json else None
+        item = {
+            "step_id": step.id, "position": step.position, "title": step.title,
+            "action": step.action, "risk": step.risk, "policy_decision": step.policy_decision,
+            "status": status, "job_id": step.job_id, "attempts": job.attempts if job else 0,
+            "result": result,
+        }
+        records.append(item)
+        if status == "failed":
+            failed.append(item)
+        if status in {"queued", "leased", "running", "awaiting_approval", "waiting_dependency"}:
+            active.append(item)
+    terminal = sum(counts.get(s, 0) for s in ("succeeded", "failed", "blocked", "cancelled"))
+    completed = counts.get("succeeded", 0)
+    return {
+        "plan_id": plan.id, "plan_status": plan.status,
+        "total_steps": len(steps), "completed_steps": completed,
+        "failed_steps": len(failed), "active_steps": len(active),
+        "progress_percent": round(completed * 100 / len(steps)) if steps else 0,
+        "estimated_total_minutes": total_minutes,
+        "step_counts": counts, "failed": failed, "active": active,
+        "steps": records,
+        "health": "failed" if failed else ("completed" if terminal == len(steps) and completed == len(steps)
+                   else ("active" if active else "needs_review")),
+    }
+
+
+@router.get("/{plan_id}/monitor")
+def monitor_plan(plan_id: str, owner: Owner = Depends(owner_required), db: Session = Depends(get_db)):
+    plan, steps = _get_plan(plan_id, owner, db)
+    return _execution_snapshot(plan, steps, db)
+
+
+@router.post("/{plan_id}/analyze")
+def analyze_execution(plan_id: str, owner: Owner = Depends(owner_required), db: Session = Depends(get_db)):
+    plan, steps = _get_plan(plan_id, owner, db)
+    snapshot = _execution_snapshot(plan, steps, db)
+    # Only bounded operational metadata and validated job results are sent to the configured provider.
+    safe_steps = []
+    for item in snapshot["steps"]:
+        result = item["result"]
+        safe_result = None
+        if isinstance(result, dict):
+            safe_result = {key: str(result[key])[:500] for key in ("error", "message", "status", "version", "count")
+                           if key in result and isinstance(result[key], (str, int, float, bool))}
+        safe_steps.append({
+            "position": item["position"], "title": item["title"], "action": item["action"],
+            "risk": item["risk"], "policy_decision": item["policy_decision"],
+            "status": item["status"], "attempts": item["attempts"],
+            "result": safe_result, "job_id": item["job_id"],
+        })
+    system = """You are an execution analyst for a private agent system. Analyze only the supplied execution snapshot.
+Return ONLY JSON with assessment (string), bottlenecks (array of strings), recommendations (array).
+Each recommendation has step_position (zero-based), recommendation (string), next_action (inspect|retry_existing_job|revise_plan|request_owner_approval), retry_job_id (string or null).
+Never claim a task succeeded unless its status is succeeded. Never suggest bypassing policy or approvals.
+Only recommend retry_existing_job for a failed read-only action that is explicitly shown in the snapshot. Do not execute, queue, retry, approve, or modify anything.
+Do not invent devices, files, credentials, or results. Keep recommendations concise and bounded to 10."""
+    try:
+        response = provider().chat([
+            {"role": "system", "content": system},
+            {"role": "user", "content": json.dumps({
+                "goal": plan.goal, "summary": plan.summary,
+                "plan_status": plan.status, "steps": safe_steps,
+            }, ensure_ascii=False, separators=(",", ":"))},
+        ], False)
+        raw = response.get("content")
+        if not isinstance(raw, str):
+            raise ValueError("AI response has no text content")
+        analysis = ExecutionAnalysis.model_validate(json.loads(raw))
+    except (json.JSONDecodeError, ValidationError, ValueError, TypeError) as exc:
+        raise HTTPException(502, "Execution analyst returned an invalid response. Retry the analysis.") from exc
+
+    validated = []
+    for recommendation in analysis.recommendations:
+        item = recommendation.model_dump()
+        if item["step_position"] >= len(steps):
+            continue
+        step = steps[item["step_position"]]
+        job = db.get(AgentJob, step.job_id) if step.job_id else None
+        if item["next_action"] == "retry_existing_job":
+            if (not job or job.status != "failed" or job.action not in {"agent.health", "workspace.list"}
+                    or item["retry_job_id"] != job.id):
+                item["next_action"] = "inspect"
+                item["retry_job_id"] = None
+        else:
+            item["retry_job_id"] = None
+        validated.append(item)
+    db.add(AuditLog(action="agent.plan.execution_analyzed", resource_type="agent_plan",
+                    resource_id=plan.id, outcome="success",
+                    details=f"Generated {len(validated)} advisory execution recommendation(s); no actions taken."))
+    db.commit()
+    return {"plan_id": plan.id, "snapshot": snapshot,
+            "analysis": {"assessment": analysis.assessment,
+                         "bottlenecks": analysis.bottlenecks,
+                         "recommendations": validated},
+            "actions_taken": False}
+
 @router.post("/{plan_id}/cancel")
 def cancel_plan(plan_id: str, owner: Owner = Depends(owner_required), db: Session = Depends(get_db)):
     plan, steps = _get_plan(plan_id, owner, db)

@@ -78,3 +78,10 @@ export const plannerApi = {
   advance:(id:string)=>request<{plan:AgentPlan;queued_steps:number}>(`/agent/plans/${encodeURIComponent(id)}/advance`,{method:"POST"}),
   cancel:(id:string)=>request<AgentPlan>(`/agent/plans/${encodeURIComponent(id)}/cancel`,{method:"POST"}),
 };
+
+export type ExecutionMonitor = {plan_id:string;plan_status:string;total_steps:number;completed_steps:number;failed_steps:number;active_steps:number;progress_percent:number;estimated_total_minutes:number;step_counts:Record<string,number>;health:string;failed:Array<{step_id:string;position:number;title:string;action:string;status:string;job_id:string|null;attempts:number;result:Record<string,unknown>|null}>;active:Array<Record<string,unknown>>};
+export type ExecutionAnalysis = {assessment:string;bottlenecks:string[];recommendations:Array<{step_position:number;recommendation:string;next_action:"inspect"|"retry_existing_job"|"revise_plan"|"request_owner_approval";retry_job_id:string|null}>};
+export const executionApi = {
+  monitor:(id:string)=>request<ExecutionMonitor>("/agent/plans/"+encodeURIComponent(id)+"/monitor"),
+  analyze:(id:string)=>request<{plan_id:string;snapshot:ExecutionMonitor;analysis:ExecutionAnalysis;actions_taken:boolean}>("/agent/plans/"+encodeURIComponent(id)+"/analyze",{method:"POST"}),
+};

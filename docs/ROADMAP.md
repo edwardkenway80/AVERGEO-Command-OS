@@ -67,6 +67,13 @@
 - Dependency-gated progression; dependent steps wait for successful predecessors.
 - Approval-required steps still require separate exact-parameter approvals; Local Agent capability allowlist is unchanged.
 
+## V1.7 — Agent Execution Intelligence
+- Per-plan execution health, progress and dependency bottleneck monitoring.
+- AI analysis of bounded execution metadata and sanitized result summaries.
+- Recovery recommendations validated against the actual plan, job state and Local Agent read-only allowlist.
+- Owner-triggered retry only; no autonomous retries or policy/approval bypass.
+- No automatic plan mutation or execution based on AI recommendations.
+
 ## Later
 - Native Windows Service installation with explicit service identity and DPAPI provisioning.
 - Device-bound execution-time approval grants for future approved write capabilities.
