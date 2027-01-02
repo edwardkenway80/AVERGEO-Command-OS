@@ -3,12 +3,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.database import Base, engine
-from app import models, identity, agent_gateway, agent_jobs, agent_plans  # noqa: F401
+from app import models, identity, agent_gateway, agent_jobs, agent_plans, agent_workflows  # noqa: F401
 from app.routes import router
 from app.identity import router as identity_router
 from app.agent_gateway import router as agent_gateway_router
 from app.agent_jobs import router as agent_jobs_router
 from app.agent_plans import router as agent_plans_router
+from app.agent_workflows import router as agent_workflows_router
 from app.github_intelligence import router as github_intelligence_router
 from app.ai_orchestrator import router as ai_orchestrator_router
 
@@ -30,6 +31,7 @@ app.include_router(identity_router)
 app.include_router(agent_gateway_router)
 app.include_router(agent_jobs_router)
 app.include_router(agent_plans_router)
+app.include_router(agent_workflows_router)
 app.include_router(github_intelligence_router)
 app.include_router(ai_orchestrator_router)
 app.include_router(router)
