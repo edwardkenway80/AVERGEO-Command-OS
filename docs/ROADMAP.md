@@ -60,6 +60,13 @@
 - Owner-controlled retry for failed jobs, restricted to the existing read-only executable capability allowlist.
 - Audit records for heartbeat and lease recovery; migration adds device runtime metadata.
 
+## V1.6 — Agent Intelligence & Task Planning
+- AI-assisted decomposition of owner goals into bounded, dependency-aware steps.
+- Per-step effort, impact and risk estimates with server-side policy re-evaluation.
+- Owner review and plan-structure approval before jobs are created.
+- Dependency-gated progression; dependent steps wait for successful predecessors.
+- Approval-required steps still require separate exact-parameter approvals; Local Agent capability allowlist is unchanged.
+
 ## Later
 - Native Windows Service installation with explicit service identity and DPAPI provisioning.
 - Device-bound execution-time approval grants for future approved write capabilities.
