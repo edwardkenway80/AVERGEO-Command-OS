@@ -213,7 +213,6 @@ def test_multi_agent_workflow_is_bounded_advisory_and_idempotent(monkeypatch):
                 "findings": ["Owner approval remains required for sensitive operations."],
                 "recommendation": "Review the consolidated report before advancing."
             })}
-    monkeypatch.setattr(plans, "provider", lambda: WorkflowProvider())
     import app.agent_workflows as workflows
     monkeypatch.setattr(workflows, "provider", lambda: WorkflowProvider())
     with owner_client(monkeypatch) as client:
