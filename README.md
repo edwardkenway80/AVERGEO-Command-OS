@@ -22,6 +22,7 @@ A private hybrid local/server control plane for projects, connected accounts, AI
 - Read-only GitHub Intelligence integration
 - AI Workspace with server-side OpenAI-compatible provider configuration and policy-checked read-only tools
 - V1.6 owner-reviewed AI task planning with dependency gates and per-step risk/policy classification
+- V1.7 execution monitoring, AI failure analysis and policy-validated recovery recommendations
 - SQLite local default; PostgreSQL supported through `DATABASE_URL`
 
 ## Repository layout
