@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     owner_bootstrap_key: str = ""
     session_cookie_secure: bool = True
     session_ttl_hours: int = 24
+    github_token: str = ""
+    github_api_url: str = "https://api.github.com"
     @property
     def allowed_origins(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
