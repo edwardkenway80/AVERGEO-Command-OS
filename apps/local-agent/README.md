@@ -1,26 +1,26 @@
-# AVERGEO Local Agent — V0.5 foundation
+# AVERGEO Local Agent — V0.6 secure identity foundation
 
-This package is the local capability boundary for the Windows agent.
+## Added in V0.6
 
-## Current scope
+- Canonical JSON request signing with Ed25519.
+- The signature covers device ID, HTTP method, exact path, timestamp, nonce, protocol version, and SHA-256 of the exact body bytes.
+- Verification rejects stale requests, unsupported methods, altered payloads, invalid signatures, and reused nonces.
+- A bounded in-memory replay window supports tests and single-process development.
+- Windows DPAPI-backed storage protects a 32-byte Ed25519 private seed for the current Windows user.
 
-- Exposes only `agent.health` and `workspace.list`.
-- Workspace access is limited to explicitly configured roots.
-- Rejects absolute paths, parent traversal, and resolved paths outside an approved root.
-- Returns names and entry types only; it does not read file contents.
-- Contains no shell, process execution, write, delete, network listener, or autonomous task runner.
+## Deployment constraints
+
+- This is a cryptographic protocol foundation, not a connected agent transport. No HTTP polling loop, task execution, or server route is enabled by this change.
+- The API must resolve the active enrolled device public key and verify the signature before parsing or dispatching a capability.
+- Production replay protection MUST use shared durable storage with a uniqueness constraint on device ID + nonce across all API workers. The included in-memory window is not production multi-worker storage.
+- Require HTTPS and validate the server certificate. The agent must initiate connections; do not open an inbound listener.
+- A valid device signature proves possession of the enrolled key only. It does not grant action permission or bypass owner approval.
+- DPAPI protects the key for the current Windows user profile; it does not replace account security or server-side device revocation.
+- Key generation, enrollment handshake, server endpoint integration, persistent replay records, and approval-bound execution remain separate steps.
 
 ## Local development
 
-```powershell
-py -3.12 -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
-pytest -q
-```
-
-The server transport, device-signed request protocol, Windows DPAPI key storage, and approval-bound execution adapter are intentionally not enabled yet. They must be added and tested before this agent can connect to a server or perform side effects.
-
-CI validates the capability package independently from the API and dashboard.
-
-The package is intentionally non-executing until the signed transport and approval gate are implemented.
+PowerShell:
+- Create a Python 3.12 virtual environment.
+- Install with `pip install -e ".[dev]"`.
+- Run `pytest -q`.
