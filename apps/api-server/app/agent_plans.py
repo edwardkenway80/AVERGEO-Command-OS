@@ -128,11 +128,15 @@ Do not claim execution. Never invent credentials or paths. Unknown actions are n
         if any(dep < 0 or dep >= index for dep in item.dependencies) or len(set(item.dependencies)) != len(item.dependencies):
             db.rollback()
             raise HTTPException(502, "AI planner returned an invalid dependency graph.")
+        encoded_parameters = json.dumps(item.parameters, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+        if len(encoded_parameters.encode("utf-8")) > 8192:
+            db.rollback()
+            raise HTTPException(502, "AI planner returned oversized step parameters.")
         policy = evaluate_action(item.action)
         step = AgentPlanStep(
             plan_id=plan.id, position=index, title=item.title, description=item.description,
             action=item.action, resource=item.resource,
-            parameters_json=json.dumps(item.parameters, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False),
+            parameters_json=encoded_parameters,
             dependencies_json=json.dumps(item.dependencies), estimated_minutes=item.estimated_minutes,
             impact=item.impact, risk=item.risk, policy_decision=policy.decision,
             policy_reason=policy.reason, status="blocked" if policy.decision == "denied" else "planned",
