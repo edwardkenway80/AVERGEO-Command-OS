@@ -1,14 +1,13 @@
-"""Durable owner-governed Local Agent job queue; no command execution."""
+"""Durable owner-governed Local Agent job queue."""
 from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, and_, or_, select, update
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, select, update
 from sqlalchemy.orm import Session
 
 from app.database import Base, get_db
@@ -17,7 +16,6 @@ from app.models import AuditLog
 from app.agent_policy import evaluate_action
 
 router = APIRouter(prefix="/api/v1/agent/jobs", tags=["agent jobs"])
-LEASE_SECONDS = 120
 
 
 class AgentJob(Base):
@@ -33,6 +31,8 @@ class AgentJob(Base):
     approval_id = Column(String(36), ForeignKey("approvals.id", ondelete="SET NULL"), nullable=True)
     lease_token_hash = Column(String(64), nullable=True)
     lease_expires_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    leased_device_id = Column(String(36), ForeignKey("devices.id", ondelete="SET NULL"), nullable=True, index=True)
+    execution_started_at = Column(DateTime(timezone=True), nullable=True)
     attempts = Column(Integer, nullable=False, default=0)
     result_json = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=now)
@@ -56,6 +56,7 @@ def _job_out(job: AgentJob) -> dict[str, Any]:
         "parameters": json.loads(job.parameters_json), "status": job.status,
         "target_device_id": job.target_device_id, "approval_id": job.approval_id,
         "attempts": job.attempts, "lease_expires_at": job.lease_expires_at,
+        "leased_device_id": job.leased_device_id, "execution_started_at": job.execution_started_at,
         "created_at": job.created_at,
     }
 
