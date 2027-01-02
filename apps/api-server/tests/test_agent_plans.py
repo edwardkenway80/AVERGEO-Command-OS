@@ -199,3 +199,56 @@ def test_execution_analysis_downgrades_unverified_retry(monkeypatch):
         recommendation = body["analysis"]["recommendations"][0]
         assert recommendation["next_action"] == "inspect"
         assert recommendation["retry_job_id"] is None
+
+
+def test_multi_agent_workflow_is_bounded_advisory_and_idempotent(monkeypatch):
+    install_plan(monkeypatch)
+    calls = []
+    class WorkflowProvider:
+        def chat(self, messages, use_tools):
+            assert use_tools is False
+            calls.append(messages)
+            return {"content": json.dumps({
+                "summary": "Reviewed the supplied plan and telemetry.",
+                "findings": ["Owner approval remains required for sensitive operations."],
+                "recommendation": "Review the consolidated report before advancing."
+            })}
+    monkeypatch.setattr(plans, "provider", lambda: WorkflowProvider())
+    import app.agent_workflows as workflows
+    monkeypatch.setattr(workflows, "provider", lambda: WorkflowProvider())
+    with owner_client(monkeypatch) as client:
+        plan = client.post("/api/v1/agent/plans/draft", json={
+            "goal": "Prepare a project status report safely."
+        }).json()
+        result = client.post(f"/api/v1/agent/workflows/{plan['plan_id']}/run")
+        assert result.status_code == 200
+        body = result.json()
+        assert body["rounds"] == 5
+        assert body["max_rounds"] == 5
+        assert body["stages"] ["stages"][-1]["role"] == "result_verifier"
+        assert body["stages"]["actions_taken"] is False
+        assert body["stages"]["execution_dispatched"] is False
+        assert len(calls) == 5
+        assert client.get("/api/v1/agent/jobs").json() == []
+        again = client.post(f"/api/v1/agent/workflows/{plan['plan_id']}/run")
+        assert again.status_code == 200
+        assert len(calls) == 5
+        assert client.get(f"/api/v1/agent/workflows/{plan['plan_id']}").status_code == 200
+
+
+def test_workflow_rejects_corrupted_dependency_graph(monkeypatch):
+    install_plan(monkeypatch)
+    import app.agent_workflows as workflows
+    with owner_client(monkeypatch) as client:
+        plan = client.post("/api/v1/agent/plans/draft", json={
+            "goal": "Prepare a project status report safely."
+        }).json()
+        db = SessionLocal()
+        try:
+            step = db.query(plans.AgentPlanStep).filter_by(plan_id=plan["plan_id"], position=0).one()
+            step.dependencies_json = "[0]"
+            db.commit()
+        finally:
+            db.close()
+        response = client.post(f"/api/v1/agent/workflows/{plan['plan_id']}/run")
+        assert response.status_code == 409
