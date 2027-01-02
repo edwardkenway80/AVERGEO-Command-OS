@@ -56,7 +56,7 @@ def client() -> GitHubClient:
 
 
 def validate_repo(owner: str, repo: str) -> tuple[str, str]:
-    if not REPO_PART.fullmatch(owner) or not REPO_PART.fullmatch(repo):
+    if owner in {".", ".."} or repo in {".", ".."} or not REPO_PART.fullmatch(owner) or not REPO_PART.fullmatch(repo):
         raise HTTPException(422, "Invalid GitHub owner or repository name.")
     return quote(owner, safe=""), quote(repo, safe="")
 
