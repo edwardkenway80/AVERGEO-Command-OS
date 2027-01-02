@@ -7,11 +7,12 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.config import settings
+from app.identity import owner_required
 
-router = APIRouter(prefix="/api/v1/integrations/github", tags=["GitHub Intelligence"])
+router = APIRouter(prefix="/api/v1/integrations/github", tags=["GitHub Intelligence"], dependencies=[Depends(owner_required)])
 REPO_PART = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
 MAX_RESPONSE_BYTES = 1_000_000
 
