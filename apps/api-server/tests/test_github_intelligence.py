@@ -1,7 +1,6 @@
 import json
 
 import pytest
-from contextlib import contextmanager
 from fastapi.testclient import TestClient
 
 import app.github_intelligence as github_module
@@ -9,8 +8,6 @@ from app.config import settings
 from app.main import app
 from app.database import Base, engine
 
-
-from contextlib import contextmanager
 
 @contextmanager
 def owner_client(monkeypatch):
