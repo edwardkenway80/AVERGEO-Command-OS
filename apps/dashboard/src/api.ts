@@ -26,9 +26,11 @@ export type Approval = {approval_id:string;action:string;resource:string;expires
 export const securityApi = {
   devices:()=>request<Device[]>("/devices"),
   revokeDevice:(id:string)=>request<{device_id:string;status:string}>(`/devices/${encodeURIComponent(id)}/revoke`,{method:"POST"}),
+  issueEnrollmentToken:(device_name:string)=>request<{token:string;device_name:string;expires_at:string}>("/devices/enrollment-tokens",{method:"POST",body:JSON.stringify({device_name})}),
   approvals:()=>request<Approval[]>("/approvals"),
   createApproval:(action:string,resource:string,parameters:Record<string,unknown>,ttl_seconds:number)=>request<{approval_id:string;action:string;resource:string;expires_at:string;single_use:boolean}>("/approvals",{method:"POST",body:JSON.stringify({action,resource,parameters,ttl_seconds})}),
   jobs:()=>request<Array<{job_id:string;action:string;resource:string;status:string;created_at:string}>>("/agent/jobs"),
+  authorizeJob:(job_id:string,approval_id:string)=>request<{job_id:string;status:string}>(`/agent/jobs/${encodeURIComponent(job_id)}/authorize`,{method:"POST",body:JSON.stringify({approval_id})}),
 };
 export type Project = {id:string;name:string;slug:string;description:string|null;category:string;status:string;repository_url:string|null;local_path:string|null;created_at:string;updated_at:string};
 export type Task = {id:string;project_id:string;title:string;description:string|null;status:string;priority:string;created_at:string};
