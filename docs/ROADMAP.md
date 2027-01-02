@@ -13,7 +13,9 @@
 - Owner-controlled device revocation.
 - Exact action/resource/parameter-bound approvals with short expiry and one-time consumption.
 - No agent execution or filesystem access.
-## V0.5 — Local Agent transport
-- Device-bound signed request authentication and replay protection.
-- Outbound-only agent connection with allowlisted capabilities.
-- Approval enforcement at the execution boundary before any side effect.
+## V0.5 — Authentication hardening and Local Agent foundation
+- Persisted owner login throttling and secure-by-default session cookies.
+- Restricted local capability runtime with explicit workspace roots and path traversal protection.
+- Read-only workspace metadata listing; no file-content reads, shell, writes, or deletes.
+- CI coverage for the isolated local-agent package.
+- Next: device-signed outbound transport, replay protection, Windows DPAPI key storage, and approval-bound execution.

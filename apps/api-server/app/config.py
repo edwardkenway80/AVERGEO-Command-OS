@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     api_key: str = "change-this-local-api-key"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     owner_bootstrap_key: str = ""
-    session_cookie_secure: bool = False
+    session_cookie_secure: bool = True
     session_ttl_hours: int = 24
     @property
     def allowed_origins(self) -> list[str]:

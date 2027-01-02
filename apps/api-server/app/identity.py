@@ -11,7 +11,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import Column, DateTime, ForeignKey, String, Text, select, update
+from sqlalchemy import Column, DateTime, ForeignKey, String, Text, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -62,6 +62,13 @@ class OwnerSession(Base):
     owner_id = Column(String(36), ForeignKey("owners.id", ondelete="CASCADE"), nullable=False, index=True)
     token_hash = Column(String(64), unique=True, nullable=False, index=True)
     expires_at = Column(DateTime(timezone=True), nullable=False)
+
+class LoginAttempt(Base):
+    __tablename__ = "login_attempts"
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    username_key = Column(String(160), nullable=False, index=True)
+    remote_host = Column(String(128), nullable=False, index=True)
+    attempted_at = Column(DateTime(timezone=True), default=now, nullable=False, index=True)
 
 class Device(Base):
     __tablename__ = "devices"
@@ -178,9 +185,38 @@ def bootstrap(data: Bootstrap, request: Request, response: Response, db: Session
 @router.post("/auth/login")
 def login(data: Credentials, request: Request, response: Response, db: Session = Depends(get_db)):
     browser_origin_guard(request)
+    attempted_at = now()
+    window_start = attempted_at - timedelta(minutes=15)
+    username_key = data.username.casefold()[:160]
+    remote_host = request.client.host if request.client else "unknown"
+    # Keep the throttle table bounded to the active window.
+    db.execute(delete(LoginAttempt).where(LoginAttempt.attempted_at < window_start))
+    recent_failures = db.scalar(
+        select(func.count(LoginAttempt.id)).where(
+            LoginAttempt.username_key == username_key,
+            LoginAttempt.remote_host == remote_host,
+            LoginAttempt.attempted_at >= window_start,
+        )
+    ) or 0
+    if recent_failures >= 5:
+        raise HTTPException(
+            429,
+            "Too many failed login attempts. Try again after the 15-minute window.",
+            headers={"Retry-After": "900"},
+        )
     owner = db.scalar(select(Owner).where(Owner.username == data.username))
     if not owner or not password_valid(data.password, owner.password_hash):
+        db.add(LoginAttempt(
+            username_key=username_key,
+            remote_host=remote_host,
+            attempted_at=attempted_at,
+        ))
+        db.commit()
         raise HTTPException(401, "Invalid credentials")
+    db.execute(delete(LoginAttempt).where(
+        LoginAttempt.username_key == username_key,
+        LoginAttempt.remote_host == remote_host,
+    ))
     set_session(db, owner, response)
     db.commit()
     return {"id": owner.id, "username": owner.username}

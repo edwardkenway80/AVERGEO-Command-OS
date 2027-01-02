@@ -39,3 +39,14 @@
 ## V0.1 implementation boundary
 
 The current API uses a shared `X-API-Key` configured through `API_KEY`. This is a bootstrap control for a single-owner private/local deployment, not a replacement for user authentication, device identity, per-resource authorization, or OAuth. Use a long random key, keep it outside Git, and expose the API only on loopback or a trusted private network. The browser bundle contains its configured key, so this approach must not be used for a public-facing deployment. A proper owner session and device enrollment flow is required before broader network exposure.
+
+## V0.5 authentication hardening
+
+- Owner login records failed attempts for a 15-minute window, scoped to the normalized username and direct client address.
+- Five failures in that window cause a temporary HTTP 429 response; a successful login clears the matching window.
+- Owner session cookies default to `Secure; HttpOnly; SameSite=Strict`. Set `SESSION_COOKIE_SECURE=false` only for HTTP localhost development.
+- When deployed behind a reverse proxy, configure trusted proxy handling before relying on client-address throttling; do not blindly trust forwarded headers.
+
+## V0.5 Local Agent boundary
+
+The initial local capability runtime exposes only `agent.health` and `workspace.list`. Workspace roots must be explicitly configured. Absolute paths, parent traversal, and resolved symlink escapes are denied. Listing returns entry names and types only; it does not read file contents. There is no shell, process execution, write, delete, network transport, or autonomous execution capability in this foundation. Device-signed outbound transport and approval-bound side effects remain future work.
