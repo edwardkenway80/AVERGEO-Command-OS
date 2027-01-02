@@ -4,6 +4,7 @@ import json
 from typing import Any, Literal
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -105,7 +106,9 @@ def provider() -> OpenAICompatibleProvider:
         raise HTTPException(503, "AI is not configured. Set AI_MODEL and AI_BASE_URL on the API server.")
     if settings.ai_provider != "openai-compatible":
         raise HTTPException(503, "Configured AI provider type is not supported by this release.")
-    if not settings.ai_base_url.startswith(("https://", "http://127.0.0.1", "http://localhost")):
+    parsed = urlsplit(settings.ai_base_url)
+    loopback = parsed.scheme == "http" and parsed.hostname in {"127.0.0.1", "localhost", "::1"}
+    if (parsed.scheme != "https" and not loopback) or not parsed.netloc or parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise HTTPException(503, "Remote AI providers must use HTTPS; HTTP is allowed only for loopback.")
     return OpenAICompatibleProvider(settings.ai_base_url, settings.ai_model, settings.ai_api_key, settings.ai_timeout_seconds)
 
