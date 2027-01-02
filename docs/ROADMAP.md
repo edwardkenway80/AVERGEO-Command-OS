@@ -23,9 +23,16 @@
 - Responsive dashboard shell, API-backed overview, project/task views and audit timeline.
 - Navigation foundations for agents, automations, integrations, approvals, knowledge and settings.
 - Planned modules remain clearly marked until their services are implemented.
-## Next — Windows Agent Service
-- Supervised outbound-only Windows runner connecting signed gateway to restricted executor.
-- Durable execution journal, retry discipline and service lifecycle.
-- End-to-end tests before claiming unattended operation.
+## V1.1 — Supervised Windows Agent Runner
+- Outbound-only signed polling, start and result transport.
+- DPAPI-protected device key and lease-token journal.
+- Durable SQLite at-most-once execution journal and retry discipline.
+- Console runner supervised under the enrolling Windows user; native Windows Service installer remains deferred pending service-account key provisioning.
+- Only agent.health and workspace.list are executable.
+## Next — V1.2 GitHub Intelligence
+- Connect selected repositories, branches, pull requests, checks and workflow runs.
+- Project-to-repository mapping, event timeline and CI visibility.
+- Read-only by default; write actions remain approval-gated.
+
 ## Later
 - AI provider adapters and orchestration; OAuth integrations; approval center; automation engine; knowledge base; notifications.
