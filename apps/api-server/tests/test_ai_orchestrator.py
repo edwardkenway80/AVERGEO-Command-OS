@@ -74,6 +74,9 @@ def test_chat_runs_only_registered_automatic_read_tool(monkeypatch):
     assert response.status_code == 200
     assert response.json()["reply"] == "There are currently no registered projects."
     assert response.json()["tool_activity"] == [{"tool": "project.list", "decision": "automatic"}]
+    audit = client.get("/api/v1/audit")
+    assert audit.status_code == 200
+    assert {item["action"] for item in audit.json()} >= {"ai.chat.completed", "ai.tool.invoked"}
 
 
 def test_chat_rejects_unregistered_tool_without_execution(monkeypatch):
