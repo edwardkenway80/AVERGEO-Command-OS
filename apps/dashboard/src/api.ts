@@ -85,3 +85,10 @@ export const executionApi = {
   monitor:(id:string)=>request<ExecutionMonitor>("/agent/plans/"+encodeURIComponent(id)+"/monitor"),
   analyze:(id:string)=>request<{plan_id:string;snapshot:ExecutionMonitor;analysis:ExecutionAnalysis;actions_taken:boolean}>("/agent/plans/"+encodeURIComponent(id)+"/analyze",{method:"POST"}),
 };
+
+export type WorkflowStage = {role:string;summary:string;findings:string[];recommendation:string};
+export type AgentWorkflow = {workflow_id:string;plan_id:string;status:string;rounds:number;max_rounds:number;stages:{coordinator:string;stages:WorkflowStage[];decision:string;actions_taken:boolean;execution_dispatched:boolean};updated_at:string};
+export const workflowApi = {
+  run:(id:string)=>request<AgentWorkflow>(`/agent/workflows/${encodeURIComponent(id)}/run`,{method:"POST"}),
+  get:(id:string)=>request<AgentWorkflow>(`/agent/workflows/${encodeURIComponent(id)}`),
+};
