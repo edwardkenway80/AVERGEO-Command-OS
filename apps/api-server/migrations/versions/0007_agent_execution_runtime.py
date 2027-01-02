@@ -9,17 +9,20 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("agent_jobs", sa.Column(
-        "leased_device_id", sa.String(36),
-        sa.ForeignKey("devices.id", ondelete="SET NULL"), nullable=True
-    ))
-    op.add_column("agent_jobs", sa.Column(
-        "execution_started_at", sa.DateTime(timezone=True), nullable=True
-    ))
-    op.create_index("ix_agent_jobs_leased_device_id", "agent_jobs", ["leased_device_id"])
+    # Batch mode keeps this migration compatible with SQLite as well as PostgreSQL.
+    with op.batch_alter_table("agent_jobs") as batch_op:
+        batch_op.add_column(sa.Column("leased_device_id", sa.String(36), nullable=True))
+        batch_op.add_column(sa.Column("execution_started_at", sa.DateTime(timezone=True), nullable=True))
+        batch_op.create_foreign_key(
+            "fk_agent_jobs_leased_device_id_devices",
+            "devices", ["leased_device_id"], ["id"], ondelete="SET NULL"
+        )
+        batch_op.create_index("ix_agent_jobs_leased_device_id", ["leased_device_id"])
 
 
 def downgrade() -> None:
-    op.drop_index("ix_agent_jobs_leased_device_id", table_name="agent_jobs")
-    op.drop_column("agent_jobs", "execution_started_at")
-    op.drop_column("agent_jobs", "leased_device_id")
+    with op.batch_alter_table("agent_jobs") as batch_op:
+        batch_op.drop_index("ix_agent_jobs_leased_device_id")
+        batch_op.drop_constraint("fk_agent_jobs_leased_device_id_devices", type_="foreignkey")
+        batch_op.drop_column("execution_started_at")
+        batch_op.drop_column("leased_device_id")

@@ -9,7 +9,7 @@ A private hybrid local/server control plane for projects, connected accounts, AI
 - Autonomy: mixed permissions; read-only actions may run automatically, sensitive actions require exact owner approval, destructive or arbitrary shell actions are denied
 - Scope: personal operating system, not a public SaaS
 - Architecture: modular monolith first
-- Current development: V1.5 Agent Operations & Observability
+- Current development: V1.9 Knowledge & Context Intelligence
 
 ## Current implementation
 - FastAPI API and React + TypeScript dashboard
@@ -22,6 +22,8 @@ A private hybrid local/server control plane for projects, connected accounts, AI
 - Read-only GitHub Intelligence integration
 - AI Workspace with server-side OpenAI-compatible provider configuration and policy-checked read-only tools
 - Bounded five-agent workflow review with persisted owner-scoped results; no autonomous execution or approval bypass
+- Owner-scoped Knowledge Library for decisions, runbooks, architecture, incidents and references
+- Explicit per-entry AI context consent and bounded read-only knowledge retrieval tool
 - V1.6 owner-reviewed AI task planning with dependency gates and per-step risk/policy classification
 - V1.7 execution monitoring, AI failure analysis and policy-validated recovery recommendations
 - SQLite local default; PostgreSQL supported through `DATABASE_URL`
@@ -41,6 +43,7 @@ docs/               Product, architecture, security and development docs
 - [Database ERD](docs/ERD.md)
 - [Security Model](docs/SECURITY.md)
 - [V1.4 Security & Governance](docs/SECURITY_GOVERNANCE_V1.4.md)
+- [V1.9 Knowledge & Context Intelligence](docs/KNOWLEDGE_CONTEXT_INTELLIGENCE_V1.9.md)
 - [V1.6 Agent Intelligence & Task Planning](docs/AGENT_INTELLIGENCE_TASK_PLANNING_V1.6.md)
 - [V1.7 Agent Execution Intelligence](docs/AGENT_EXECUTION_INTELLIGENCE_V1.7.md)
 - [V1.5 Agent Operations & Observability](docs/AGENT_OPERATIONS_V1.5.md)

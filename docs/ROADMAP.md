@@ -80,7 +80,15 @@
 - Validated stage outputs and bounded plan context; invalid dependencies stop orchestration.
 - Advisory-only: no dispatch, retry, approval, policy change or Local Agent capability expansion.
 
+## V1.9 — Knowledge & Context Intelligence
+- Owner-scoped knowledge records for notes, decisions, runbooks, architecture, incidents and references.
+- Search by title, content, tags, kind and category; optional project and plan links.
+- Explicit per-record AI-context consent; AI retrieval excludes non-consented and archived entries.
+- Read-only bounded knowledge.search tool integrated with the AI Orchestrator.
+- Fresh-database Alembic migration smoke test added to CI.
+
 ## Later
 - Native Windows Service installation with explicit service identity and DPAPI provisioning.
 - Device-bound execution-time approval grants for future approved write capabilities.
-- OAuth integrations, automation engine, knowledge base and notifications.
+- OAuth integrations, automation engine and notifications.
+- Optional local embeddings and pgvector retrieval after measuring the need.

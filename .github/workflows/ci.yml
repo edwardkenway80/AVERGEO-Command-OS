@@ -21,6 +21,10 @@ jobs:
           cache-dependency-path: apps/api-server/pyproject.toml
       - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev]"
+      - name: Alembic migration smoke test
+        run: alembic upgrade head && alembic current
+        env:
+          DATABASE_URL: sqlite:///./migration-smoke.db
       - run: pytest -q
 
   dashboard:
