@@ -68,3 +68,13 @@ export const aiApi = {
   agents:()=>request<AIAgent[]>("/ai/agents"),
   chat:(agent_id:string,messages:AIMessage[],use_tools:boolean)=>request<AIChatResponse>("/ai/chat",{method:"POST",body:JSON.stringify({agent_id,messages,use_tools})}),
 };
+
+export type AgentPlanStep = {step_id:string;position:number;title:string;description:string;action:string;resource:string;parameters:Record<string,unknown>;dependencies:number[];estimated_minutes:number;impact:string;risk:string;policy_decision:string;policy_reason:string;status:string;job_id:string|null};
+export type AgentPlan = {plan_id:string;goal:string;summary:string;status:string;created_at:string;steps:AgentPlanStep[]};
+export const plannerApi = {
+  list:()=>request<AgentPlan[]>("/agent/plans"),
+  draft:(goal:string)=>request<AgentPlan>("/agent/plans/draft",{method:"POST",body:JSON.stringify({goal})}),
+  approve:(id:string)=>request<AgentPlan>(`/agent/plans/${encodeURIComponent(id)}/approve`,{method:"POST"}),
+  advance:(id:string)=>request<{plan:AgentPlan;queued_steps:number}>(`/agent/plans/${encodeURIComponent(id)}/advance`,{method:"POST"}),
+  cancel:(id:string)=>request<AgentPlan>(`/agent/plans/${encodeURIComponent(id)}/cancel`,{method:"POST"}),
+};
