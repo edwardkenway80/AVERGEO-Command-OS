@@ -15,9 +15,9 @@ from app.agent_policy import evaluate_action
 from app.config import settings
 from app.database import get_db
 from app.models import AuditLog, Project, Task
-from app.security import require_api_key
+from app.identity import owner_required
 
-router = APIRouter(prefix="/api/v1/ai", tags=["AI Orchestrator"], dependencies=[Depends(require_api_key)])
+router = APIRouter(prefix="/api/v1/ai", tags=["AI Orchestrator"], dependencies=[Depends(owner_required)])
 
 AGENTS = {
     "command_assistant": {
