@@ -32,6 +32,8 @@ class FakeTransport:
         if path.endswith("/result") and self.fail_result_once:
             self.fail_result_once = False
             raise AgentTransportError("temporary network failure")
+        if path.endswith("/heartbeat"):
+            return {"device_id": self.device_id, "status": "accepted"}
         if path.endswith("/poll"):
             return {"protocol_version": 1, "device_id": self.device_id, "jobs": []}
         if path.endswith("/start"):
@@ -128,3 +130,17 @@ def test_reissued_lease_uses_cached_result_without_second_execution(tmp_path):
     assert len(results) == 1
     assert results[0]["status"] == "failed"
     assert results[0]["result"]["error"] == "ExecutionInterrupted"
+
+
+def test_runner_sends_signed_heartbeat_with_supported_capabilities(tmp_path):
+    transport = FakeTransport()
+    runner, _ = make_runner(tmp_path, transport)
+    runner.send_heartbeat()
+    path, payload = transport.calls[0]
+    assert path == "/api/v1/agent/gateway/heartbeat"
+    assert payload == {
+        "protocol_version": 1,
+        "agent_version": "0.4.0",
+        "status": "running",
+        "capabilities": ["agent.health", "workspace.list"],
+    }
