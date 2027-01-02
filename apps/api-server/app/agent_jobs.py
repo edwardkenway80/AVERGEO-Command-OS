@@ -58,7 +58,8 @@ def _job_out(job: AgentJob) -> dict[str, Any]:
         "job_id": job.id, "action": job.action, "resource": job.resource,
         "parameters": json.loads(job.parameters_json), "status": job.status,
         "target_device_id": job.target_device_id, "approval_id": job.approval_id,
-        "attempts": job.attempts, "lease_expires_at": job.lease_expires_at,
+        "attempts": job.attempts, "result": json.loads(job.result_json) if job.result_json else None,
+        "lease_expires_at": job.lease_expires_at,
         "leased_device_id": job.leased_device_id, "execution_started_at": job.execution_started_at,
         "created_at": job.created_at,
     }
