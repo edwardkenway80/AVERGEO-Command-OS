@@ -356,7 +356,8 @@ Do not invent devices, files, credentials, or results. Keep recommendations conc
                          "bottlenecks": analysis.bottlenecks,
                          "recommendations": validated},
             "actions_taken": False}
-\n@router.post("/{plan_id}/cancel")
+
+@router.post("/{plan_id}/cancel")
 def cancel_plan(plan_id: str, owner: Owner = Depends(owner_required), db: Session = Depends(get_db)):
     plan, steps = _get_plan(plan_id, owner, db)
     if plan.status not in {"draft", "approved"}:
