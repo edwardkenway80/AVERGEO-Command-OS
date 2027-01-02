@@ -92,3 +92,10 @@ export const workflowApi = {
   run:(id:string)=>request<AgentWorkflow>(`/agent/workflows/${encodeURIComponent(id)}/run`,{method:"POST"}),
   get:(id:string)=>request<AgentWorkflow>(`/agent/workflows/${encodeURIComponent(id)}`),
 };
+
+export type KnowledgeItem = {id:string;title:string;content:string;kind:string;category:string;source_type:string;source_ref:string|null;tags:string[];project_id:string|null;plan_id:string|null;ai_context:boolean;status:"active"|"archived";created_at:string;updated_at:string};
+export const knowledgeApi = {
+  list:(q="",status="active")=>request<KnowledgeItem[]>(`/knowledge?q=${encodeURIComponent(q)}&status=${status}&limit=100`),
+  create:(data:{title:string;content:string;kind:string;category:string;tags:string[];ai_context:boolean})=>request<KnowledgeItem>("/knowledge",{method:"POST",body:JSON.stringify(data)}),
+  update:(id:string,data:Partial<Pick<KnowledgeItem,"title"|"content"|"kind"|"category"|"tags"|"ai_context"|"status">>)=>request<KnowledgeItem>(`/knowledge/${encodeURIComponent(id)}`,{method:"PATCH",body:JSON.stringify(data)}),
+};
