@@ -147,7 +147,7 @@ def _run_tool(name: str, args: dict[str, Any], db: Session, owner_id: str) -> di
     if name == "knowledge.search":
         if set(args) - {"query", "category"} or not isinstance(args.get("query"), str) or not 2 <= len(args["query"].strip()) <= 200:
             return {"ok": False, "reason": "Invalid knowledge.search arguments."}
-        if "category" in args and args["category"] not in {"general", "project", "engineering", "operations", "security", "research"}:
+        if "category" in args and (not isinstance(args["category"], str) or args["category"] not in {"general", "project", "engineering", "operations", "security", "research"}):
             return {"ok": False, "reason": "Invalid knowledge category."}
         term = "%" + args["query"].strip() + "%"
         stmt = select(KnowledgeItem).where(
