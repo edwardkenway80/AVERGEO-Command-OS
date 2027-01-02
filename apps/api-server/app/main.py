@@ -3,10 +3,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.database import Base, engine
-from app import models, identity, agent_gateway  # noqa: F401
+from app import models, identity, agent_gateway, agent_jobs  # noqa: F401
 from app.routes import router
 from app.identity import router as identity_router
 from app.agent_gateway import router as agent_gateway_router
+from app.agent_jobs import router as agent_jobs_router
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -24,4 +25,5 @@ async def health() -> dict[str, str]:
 
 app.include_router(identity_router)
 app.include_router(agent_gateway_router)
+app.include_router(agent_jobs_router)
 app.include_router(router)
