@@ -5,10 +5,10 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import AuditLog, Project, Task
 from app.schemas import AuditOut, ProjectCreate, ProjectOut, ProjectUpdate, TaskCreate, TaskOut, TaskUpdate
-from app.security import require_api_key
+from app.identity import owner_required
 from app.agent_policy import PolicyEvaluation, evaluate_action, list_policies
 
-router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_api_key)])
+router = APIRouter(prefix="/api/v1", dependencies=[Depends(owner_required)])
 
 
 @router.get("/agent/policies")
