@@ -78,3 +78,52 @@ def test_automatic_read_only_job_is_queued(monkeypatch):
         })
         assert response.status_code == 201
         assert response.json()["status"] == "queued"
+
+
+def test_operations_summary_and_owner_retry_of_failed_read_only_job(monkeypatch):
+    from app.agent_jobs import AgentJob
+    from app.database import SessionLocal
+
+    with _owner_client(monkeypatch) as client:
+        created = client.post("/api/v1/agent/jobs", json={
+            "action": "agent.health", "resource": "local-agent", "parameters": {}
+        })
+        assert created.status_code == 201
+        job_id = created.json()["job_id"]
+        db = SessionLocal()
+        try:
+            job = db.get(AgentJob, job_id)
+            job.status = "failed"
+            job.attempts = 5
+            db.commit()
+        finally:
+            db.close()
+
+        summary = client.get("/api/v1/agent/jobs/operations")
+        assert summary.status_code == 200
+        assert summary.json()["counts"]["failed"] == 1
+        assert summary.json()["max_attempts"] == 5
+
+        retried = client.post(f"/api/v1/agent/jobs/{job_id}/retry")
+        assert retried.status_code == 200
+        assert retried.json() == {"job_id": job_id, "status": "queued", "attempts": 0}
+
+
+def test_failed_approval_required_job_cannot_be_manually_retried(monkeypatch):
+    from app.agent_jobs import AgentJob
+    from app.database import SessionLocal
+
+    with _owner_client(monkeypatch) as client:
+        created = client.post("/api/v1/agent/jobs", json={
+            "action": "file.read", "resource": "workspace:docs/report.txt", "parameters": {}
+        })
+        job_id = created.json()["job_id"]
+        db = SessionLocal()
+        try:
+            job = db.get(AgentJob, job_id)
+            job.status = "failed"
+            db.commit()
+        finally:
+            db.close()
+        response = client.post(f"/api/v1/agent/jobs/{job_id}/retry")
+        assert response.status_code == 403

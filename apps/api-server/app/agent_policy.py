@@ -23,7 +23,9 @@ POLICIES: dict[str, ActionPolicy] = {
     "task.list": ActionPolicy(action="task.list", decision="automatic", description="List registered tasks.", reason="Read-only internal data."),
     "audit.list": ActionPolicy(action="audit.list", decision="automatic", description="Read audit events.", reason="Read-only internal data."),
     "system.health": ActionPolicy(action="system.health", decision="automatic", description="Check API health.", reason="Read-only system check."),
-    "file.read": ActionPolicy(action="file.read", decision="approval_required", description="Read a file through an enrolled local agent.", reason="File access is not enabled until an approved root and device identity exist."),
+    "agent.health": ActionPolicy(action="agent.health", decision="automatic", description="Inspect local agent health.", reason="Fixed local metadata capability; no host commands are run."),
+    "workspace.list": ActionPolicy(action="workspace.list", decision="automatic", description="List metadata beneath a configured workspace root.", reason="Metadata-only listing beneath an explicit local allowlist."),
+    "file.read": ActionPolicy(action="file.read", decision="approval_required", description="Read a file through an enrolled local agent.", reason="File content access requires a separately reviewed execution-time approval grant."),
     "file.write": ActionPolicy(action="file.write", decision="approval_required", description="Modify a file through an enrolled local agent.", reason="File changes require explicit approval and an enrolled device."),
     "external.write": ActionPolicy(action="external.write", decision="approval_required", description="Create or modify data in an external service.", reason="External side effects require explicit approval."),
     "deployment.run": ActionPolicy(action="deployment.run", decision="approval_required", description="Start a deployment workflow.", reason="Deployments require approval of the exact target and parameters."),
@@ -42,4 +44,4 @@ def evaluate_action(action: str) -> ActionPolicy:
     policy = POLICIES.get(action)
     if policy is not None:
         return policy
-    return ActionPolicy(action=action, decision='denied', description='Unregistered action.', reason='Unknown actions are denied by default; register and review a policy before use.')
+    return ActionPolicy(action=action, decision="denied", description="Unregistered action.", reason="Unknown actions are denied by default; register and review a policy before use.")

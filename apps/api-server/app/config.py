@@ -9,6 +9,13 @@ class Settings(BaseSettings):
     owner_bootstrap_key: str = ""
     session_cookie_secure: bool = True
     session_ttl_hours: int = 24
+    github_token: str = ""
+    github_api_url: str = "https://api.github.com"
+    ai_provider: str = "openai-compatible"
+    ai_base_url: str = "http://127.0.0.1:11434/v1"
+    ai_model: str = ""
+    ai_api_key: str = ""
+    ai_timeout_seconds: int = 60
     @property
     def allowed_origins(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

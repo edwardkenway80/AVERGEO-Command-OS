@@ -78,6 +78,11 @@ class Device(Base):
     public_key = Column(Text, nullable=False)
     status = Column(String(20), default="active", nullable=False)
     enrolled_at = Column(DateTime(timezone=True), default=now, nullable=False)
+    last_seen_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    last_ip = Column(String(128), nullable=True)
+    agent_version = Column(String(40), nullable=True)
+    agent_status = Column(String(20), nullable=True)
+    capabilities_json = Column(Text, nullable=True)
 
 class Enrollment(Base):
     __tablename__ = "device_enrollments"
@@ -165,6 +170,11 @@ def owner_required(request: Request, db: Session = Depends(get_db)):
     if not owner:
         raise HTTPException(401, "Owner session invalid")
     return owner
+
+@router.get("/auth/status")
+def auth_status(db: Session = Depends(get_db)):
+    initialized = db.scalar(select(Owner.id).limit(1)) is not None
+    return {"initialized": initialized, "bootstrap_enabled": bool(settings.owner_bootstrap_key) and not initialized}
 
 @router.post("/auth/bootstrap", status_code=201)
 def bootstrap(data: Bootstrap, request: Request, response: Response, db: Session = Depends(get_db)):
@@ -278,7 +288,14 @@ def enroll(data: EnrollRequest, db: Session = Depends(get_db)):
 @router.get("/devices")
 def devices(owner: Owner = Depends(owner_required), db: Session = Depends(get_db)):
     rows = db.scalars(select(Device).where(Device.owner_id == owner.id).order_by(Device.enrolled_at.desc())).all()
-    return [{"id": d.id, "name": d.name, "status": d.status, "enrolled_at": d.enrolled_at} for d in rows]
+    return [{
+        "id": d.id, "name": d.name, "status": d.status, "enrolled_at": d.enrolled_at,
+        "last_seen_at": d.last_seen_at,
+        "online": d.status == "active" and d.last_seen_at is not None
+                  and (now() - (d.last_seen_at.replace(tzinfo=timezone.utc) if d.last_seen_at.tzinfo is None else d.last_seen_at)).total_seconds() <= 90,
+        "agent_version": d.agent_version, "agent_status": d.agent_status,
+        "capabilities": json.loads(d.capabilities_json) if d.capabilities_json else [],
+    } for d in rows]
 
 @router.post("/devices/{device_id}/challenge", status_code=201)
 def issue_device_challenge(device_id: str, owner: Owner = Depends(owner_required), db: Session = Depends(get_db)):
@@ -333,6 +350,10 @@ def revoke_device(device_id: str, owner: Owner = Depends(owner_required), db: Se
 
 @router.post("/approvals", status_code=201)
 def create_approval(data: ApprovalCreate, owner: Owner = Depends(owner_required), db: Session = Depends(get_db)):
+    from app.agent_policy import evaluate_action
+    policy = evaluate_action(data.action)
+    if policy.decision != "approval_required":
+        raise HTTPException(403, "Only actions classified as approval_required can receive an approval")
     approval = Approval(owner_id=owner.id, action=data.action, resource=data.resource,
                         parameters_hash=parameters_digest(data.parameters),
                         expires_at=now() + timedelta(seconds=data.ttl_seconds))
