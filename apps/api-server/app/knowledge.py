@@ -11,7 +11,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, String, Text, select
 from sqlalchemy.orm import Session
 
-from app.agent_plans import AgentPlan
 from app.database import Base, get_db
 from app.identity import Owner, owner_required, now
 from app.models import Project, AuditLog
@@ -98,6 +97,7 @@ class KnowledgeUpdate(BaseModel):
 
 
 def _validate_links(db: Session, owner: Owner, project_id: str | None, plan_id: str | None) -> None:
+    from app.agent_plans import AgentPlan
     if project_id and not db.scalar(select(Project.id).where(Project.id == project_id)):
         raise HTTPException(404, "Project not found")
     if plan_id and not db.scalar(select(AgentPlan.id).where(AgentPlan.id == plan_id, AgentPlan.owner_id == owner.id)):
