@@ -31,3 +31,14 @@ export const githubApi = {
   pulls:(owner:string,repo:string)=>request<{items:GitHubPull[]}>(`/integrations/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls`),
   runs:(owner:string,repo:string)=>request<{items:GitHubRun[];total_count:number}>(`/integrations/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/runs`),
 };
+
+export type AIAgent = {id:string;name:string;description:string};
+export type AIStatus = {configured:boolean;provider:string;model:string|null;tools:string[]};
+export type AIMessage = {role:"user"|"assistant";content:string};
+export type AIToolActivity = {tool:string;decision:string};
+export type AIChatResponse = {agent_id:string;model:string;reply:string;tool_activity:AIToolActivity[]};
+export const aiApi = {
+  status:()=>request<AIStatus>("/ai/status"),
+  agents:()=>request<AIAgent[]>("/ai/agents"),
+  chat:(agent_id:string,messages:AIMessage[],use_tools:boolean)=>request<AIChatResponse>("/ai/chat",{method:"POST",body:JSON.stringify({agent_id,messages,use_tools})}),
+};
