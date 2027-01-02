@@ -21,6 +21,7 @@ A private hybrid local/server control plane for projects, connected accounts, AI
 - Restricted Windows Local Agent runner with outbound signed transport
 - Read-only GitHub Intelligence integration
 - AI Workspace with server-side OpenAI-compatible provider configuration and policy-checked read-only tools
+- V1.6 owner-reviewed AI task planning with dependency gates and per-step risk/policy classification
 - SQLite local default; PostgreSQL supported through `DATABASE_URL`
 
 ## Repository layout
@@ -38,6 +39,7 @@ docs/               Product, architecture, security and development docs
 - [Database ERD](docs/ERD.md)
 - [Security Model](docs/SECURITY.md)
 - [V1.4 Security & Governance](docs/SECURITY_GOVERNANCE_V1.4.md)
+- [V1.6 Agent Intelligence & Task Planning](docs/AGENT_INTELLIGENCE_TASK_PLANNING_V1.6.md)
 - [V1.5 Agent Operations & Observability](docs/AGENT_OPERATIONS_V1.5.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Windows development setup](docs/DEVELOPMENT.md)
