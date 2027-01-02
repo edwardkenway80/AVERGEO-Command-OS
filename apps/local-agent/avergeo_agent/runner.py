@@ -60,23 +60,33 @@ class AgentRunner:
         job_id, token = job["job_id"], job["lease_token"]
         if not isinstance(job_id, str) or not isinstance(token, str) or len(token) < 32:
             raise AgentTransportError("Polled job credentials are invalid")
+        try:
+            remaining = _lease_remaining(job["lease_expires_at"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise AgentTransportError("Polled job lease expiry is invalid") from exc
+        if remaining <= LEASE_SAFETY_SECONDS:
+            # Do not reserve or start a lease that is already too close to expiry.
+            return
         state, cached = self.journal.reserve(job_id, token)
         if state == "acknowledged":
             return
         if state == "retry":
+            try:
+                started = self.transport.post("/api/v1/agent/gateway/start", {"job_id": job_id, "lease_token": token})
+                if started.get("job_id") != job_id or started.get("status") != "running":
+                    raise AgentTransportError("Server did not confirm job start")
+            except AgentTransportError as exc:
+                # HTTP 409 can mean this exact lease is already running; result validation remains authoritative.
+                if exc.status != 409:
+                    return
             self._submit(job_id, token, cached or {})
-            return
-        if _lease_remaining(job["lease_expires_at"]) <= LEASE_SAFETY_SECONDS:
-            self.journal.save_result(job_id, token, "failed",
-                {"error": "LeaseTooCloseToExpiry", "message": "The job was not started because its lease was too close to expiry."})
-            self._flush_pending()
             return
         try:
             started = self.transport.post("/api/v1/agent/gateway/start", {"job_id": job_id, "lease_token": token})
             if started.get("job_id") != job_id or started.get("status") != "running":
                 raise AgentTransportError("Server did not confirm job start")
         except AgentTransportError:
-            # Reservation remains durable. If the job is leased again, it will be failed, never re-executed.
+            # Reservation remains durable. If the job is leased again, it will never be re-executed.
             return
         try:
             result = self.executor.execute({key: job[key] for key in ("job_id", "action", "resource", "parameters")})
