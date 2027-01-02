@@ -29,10 +29,16 @@
 - Durable SQLite at-most-once execution journal and retry discipline.
 - Console runner supervised under the enrolling Windows user; native Windows Service installer remains deferred pending service-account key provisioning.
 - Only agent.health and workspace.list are executable.
-## Next — V1.2 GitHub Intelligence
-- Connect selected repositories, branches, pull requests, checks and workflow runs.
-- Project-to-repository mapping, event timeline and CI visibility.
-- Read-only by default; write actions remain approval-gated.
+## V1.2 — GitHub Intelligence
+- Server-side GitHub token adapter; credential never reaches the browser.
+- Read-only repository, branch, pull request and Actions workflow run views.
+- Optional project-to-repository mapping.
+- Bounded requests, sanitized response projections and integration tests.
+
+## Next — V1.3 AI Orchestrator
+- Provider adapters and model routing behind a server-side credential boundary.
+- Agent registry, task context and governed tool invocation.
+- Approval-aware execution and auditable AI runs.
 
 ## Later
 - AI provider adapters and orchestration; OAuth integrations; approval center; automation engine; knowledge base; notifications.
