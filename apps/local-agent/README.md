@@ -1,26 +1,23 @@
-# AVERGEO Local Agent — V0.6 secure identity foundation
+# AVERGEO Local Agent — V0.9
 
-## Added in V0.6
+V0.9 adds a narrow local execution runtime. It executes only the registered read-only actions `agent.health` and `workspace.list`.
 
-- Canonical JSON request signing with Ed25519.
-- The signature covers device ID, HTTP method, exact path, timestamp, nonce, protocol version, and SHA-256 of the exact body bytes.
-- Verification rejects stale requests, unsupported methods, altered payloads, invalid signatures, and reused nonces.
-- A bounded in-memory replay window supports tests and single-process development.
-- Windows DPAPI-backed storage protects a 32-byte Ed25519 private seed for the current Windows user.
+## Execution boundary
 
-## Deployment constraints
+- Jobs are structured data, never shell commands or Python snippets.
+- Unknown actions, malformed envelopes, and unexpected fields are rejected.
+- Workspace access is limited to explicitly configured roots.
+- Absolute paths, parent traversal, and symlink escapes are rejected.
+- Results are JSON-encoded and limited to 8 KiB.
+- No write, delete, subprocess, shell, deployment, file-content read, or external network capability exists.
+- Approval-required actions remain non-executable in this release, even if a job was authorized in the queue. Execution-time approval/device binding is a prerequisite for enabling them.
 
-- This is a cryptographic protocol foundation, not a connected agent transport. No HTTP polling loop, task execution, or server route is enabled by this change.
-- The API must resolve the active enrolled device public key and verify the signature before parsing or dispatching a capability.
-- Production replay protection MUST use shared durable storage with a uniqueness constraint on device ID + nonce across all API workers. The included in-memory window is not production multi-worker storage.
-- Require HTTPS and validate the server certificate. The agent must initiate connections; do not open an inbound listener.
-- A valid device signature proves possession of the enrolled key only. It does not grant action permission or bypass owner approval.
-- DPAPI protects the key for the current Windows user profile; it does not replace account security or server-side device revocation.
-- Key generation, enrollment handshake, server endpoint integration, persistent replay records, and approval-bound execution remain separate steps.
+## Configuration
 
-## Local development
+Construct `CapabilityRuntime` with explicit `WorkspaceRoot(name, path)` entries. Do not configure a drive root such as `D:\\`; configure individual project directories.
 
-PowerShell:
-- Create a Python 3.12 virtual environment.
-- Install with `pip install -e ".[dev]"`.
-- Run `pytest -q`.
+The executor is a library boundary in this release. The signed gateway exposes a start/result lifecycle, but a fully unattended Windows polling service is deferred to a later release.
+
+## Development
+
+Use Python 3.12, install with `pip install -e ".[dev]"`, then run `pytest -q`.
