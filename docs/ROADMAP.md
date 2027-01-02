@@ -35,10 +35,13 @@
 - Optional project-to-repository mapping.
 - Bounded requests, sanitized response projections and integration tests.
 
-## Next — V1.3 AI Orchestrator
-- Provider adapters and model routing behind a server-side credential boundary.
-- Agent registry, task context and governed tool invocation.
-- Approval-aware execution and auditable AI runs.
+## V1.3 — AI Orchestrator
+- OpenAI-compatible provider adapter with server-side credentials and local Ollama-compatible endpoint support.
+- Three agent profiles: Command Assistant, Project Analyst and Developer Assistant.
+- AI Workspace chat interface.
+- Policy-checked read-only tools for projects, tasks, audit and API health.
+- Bounded tool-call loop, response limits and remote HTTPS enforcement.
+- No shell, file access, deployment, external writes or approval-required execution.
 
 ## Later
 - AI provider adapters and orchestration; OAuth integrations; approval center; automation engine; knowledge base; notifications.
