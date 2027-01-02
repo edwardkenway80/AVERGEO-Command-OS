@@ -43,5 +43,16 @@
 - Bounded tool-call loop, response limits and remote HTTPS enforcement.
 - No shell, file access, deployment, external writes or approval-required execution.
 
+## V1.4 — Security & Governance Center
+- Replace browser-embedded API key authentication with the existing single-owner HttpOnly session.
+- Owner bootstrap and sign-in experience in the dashboard.
+- Owner-only device inventory and revocation controls.
+- Approval register with policy-gated issuance, expiry and exact-parameter binding.
+- Unified audit events for AI chats, governed tool calls and agent operations.
+- Dashboard visibility for enrolled devices, approvals and job states.
+- No new execution capability; denied actions remain denied and approval does not bypass the restricted executor.
+
 ## Later
-- AI provider adapters and orchestration; OAuth integrations; approval center; automation engine; knowledge base; notifications.
+- Native Windows Service installation with explicit service identity and DPAPI provisioning.
+- Device-bound execution-time approval grants for future approved write capabilities.
+- OAuth integrations, automation engine, knowledge base and notifications.
