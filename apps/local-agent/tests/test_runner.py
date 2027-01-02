@@ -11,7 +11,7 @@ from avergeo_agent.secret_protection import SecretProtector
 from avergeo_agent.transport import AgentTransportError
 
 
-class TestProtector(SecretProtector):
+class MemoryProtector(SecretProtector):
     def protect(self, value: bytes) -> bytes:
         return b"test:" + value
 
@@ -48,7 +48,7 @@ def make_job(action="agent.health"):
 
 
 def make_runner(tmp_path: Path, transport: FakeTransport):
-    journal = ExecutionJournal(tmp_path / "journal.sqlite3", TestProtector())
+    journal = ExecutionJournal(tmp_path / "journal.sqlite3", MemoryProtector())
     runtime = CapabilityRuntime(())
     return AgentRunner(transport, JobExecutor(runtime), journal, poll_interval=2), journal
 
@@ -80,9 +80,9 @@ def test_result_submission_retries_identical_payload_without_reexecution(tmp_pat
 
 def test_restart_never_reexecutes_an_interrupted_job(tmp_path):
     path = tmp_path / "journal.sqlite3"
-    first = ExecutionJournal(path, TestProtector())
+    first = ExecutionJournal(path, MemoryProtector())
     assert first.reserve("job-crash", "A" * 48) == ("execute", None)
-    restarted = ExecutionJournal(path, TestProtector())
+    restarted = ExecutionJournal(path, MemoryProtector())
     state, cached = restarted.reserve("job-crash", "B" * 48)
     assert state == "retry"
     assert cached == {"status": "failed", "result": {
@@ -111,3 +111,20 @@ def test_executor_rejects_shell_and_unknown_actions(tmp_path):
         pass
     else:
         raise AssertionError("shell action must be rejected")
+
+def test_reissued_lease_uses_cached_result_without_second_execution(tmp_path):
+    transport = FakeTransport()
+    runner, journal = make_runner(tmp_path, transport)
+    path = tmp_path / "journal.sqlite3"
+    # Simulate a process crash after the first durable reservation.
+    assert journal.reserve("job-reissued", "A" * 48) == ("execute", None)
+    job = make_job()
+    job["job_id"] = "job-reissued"
+    job["lease_token"] = "B" * 48
+    runner.process_job(job)
+    starts = [payload for endpoint, payload in transport.calls if endpoint.endswith("/start")]
+    results = [payload for endpoint, payload in transport.calls if endpoint.endswith("/result")]
+    assert len(starts) == 1
+    assert len(results) == 1
+    assert results[0]["status"] == "failed"
+    assert results[0]["result"]["error"] == "ExecutionInterrupted"
