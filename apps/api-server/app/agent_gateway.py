@@ -102,7 +102,14 @@ def _authenticate_and_consume(request: Request, body: bytes, db: Session) -> Dev
 
 
 async def _authenticated_payload(request: Request, db: Session) -> tuple[Device, dict[str, Any]]:
-    body = await request.body()
+    chunks = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > MAX_BODY_BYTES:
+            raise HTTPException(413, "Agent request body is too large")
+        chunks.append(chunk)
+    body = b"".join(chunks)
     device = _authenticate_and_consume(request, body, db)
     db.commit()  # consume nonce even when subsequent payload validation fails
     try:
@@ -209,7 +216,7 @@ async def poll_agent(request: Request, db: Session = Depends(get_db)) -> dict[st
     db.commit()
     return {
         "protocol_version": 1, "device_id": device.id, "server_time": int(time.time()),
-        "jobs": leased, "execution_enabled": True,
+        "jobs": leased, "execution_enabled": bool(leased),
     }
 
 
