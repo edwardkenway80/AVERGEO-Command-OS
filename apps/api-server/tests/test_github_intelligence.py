@@ -42,7 +42,7 @@ class FakeResponse:
 
 def test_github_status_is_unconfigured_without_server_token(monkeypatch):
     monkeypatch.setattr(settings, "github_token", "")
-    with TestClient(app) as client:
+    with owner_client(monkeypatch) as client:
         response = client.get("/api/v1/integrations/github/status", headers={"X-API-Key": settings.api_key})
     assert response.status_code == 200
     assert response.json()["configured"] is False
@@ -51,7 +51,7 @@ def test_github_status_is_unconfigured_without_server_token(monkeypatch):
 def test_github_status_never_returns_token(monkeypatch):
     monkeypatch.setattr(settings, "github_token", "server-secret")
     monkeypatch.setattr(github_module, "urlopen", lambda request, timeout: FakeResponse({"login": "owner"}))
-    with TestClient(app) as client:
+    with owner_client(monkeypatch) as client:
         response = client.get("/api/v1/integrations/github/status", headers={"X-API-Key": settings.api_key})
     assert response.status_code == 200
     assert response.json() == {"configured": True, "authenticated": True, "login": "owner"}
@@ -65,7 +65,7 @@ def test_repository_list_is_sanitized(monkeypatch):
         "description": "A project", "default_branch": "main", "updated_at": "2027-01-01T00:00:00Z",
         "open_issues_count": 3, "permissions": {"admin": True}, "clone_url": "secret-data",
     }]))
-    with TestClient(app) as client:
+    with owner_client(monkeypatch) as client:
         response = client.get("/api/v1/integrations/github/repositories", headers={"X-API-Key": settings.api_key})
     assert response.status_code == 200
     item = response.json()["items"][0]
@@ -76,7 +76,7 @@ def test_repository_list_is_sanitized(monkeypatch):
 
 def test_repository_path_rejects_traversal(monkeypatch):
     monkeypatch.setattr(settings, "github_token", "server-secret")
-    with TestClient(app) as client:
+    with owner_client(monkeypatch) as client:
         response = client.get("/api/v1/integrations/github/repositories/../repo/branches",
                               headers={"X-API-Key": settings.api_key})
     assert response.status_code in {404, 422}
