@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type FormEvent } from "react";
 import { Activity, Archive, Bot, BookOpen, CheckCircle2, Circle, Command, FolderKanban, LayoutDashboard, ListTodo, Moon, Plus, Plug, RefreshCw, Search, Settings2, ShieldCheck, Sun, Workflow, X, ChevronRight, Monitor, Github, GitBranch, GitPullRequest, ExternalLink, Send, Sparkles } from "lucide-react";
-import { api, authApi, securityApi, githubApi, type Project, type Task, type Audit, type Device, type Approval, type GitHubStatus, type GitHubRepository, type GitHubBranch, type GitHubPull, type GitHubRun, aiApi, type AIStatus, type AIAgent, type AIMessage, type AIToolActivity } from "./api";
+import { api, authApi, securityApi, githubApi, type Project, type Task, type Audit, type Device, type Approval, type GitHubStatus, type GitHubRepository, type GitHubBranch, type GitHubPull, type GitHubRun, aiApi, plannerApi, type AIStatus, type AIAgent, type AIMessage, type AIToolActivity } from "./api";
 type View = "overview"|"projects"|"tasks"|"activity"|"workspace"|"agents"|"planner"|"automations"|"integrations"|"github"|"approvals"|"security"|"knowledge"|"settings";
 const nav: {id:View;label:string;icon:typeof LayoutDashboard;group:string}[] = [
 {id:"overview",label:"Command Center",icon:LayoutDashboard,group:"Command"},
