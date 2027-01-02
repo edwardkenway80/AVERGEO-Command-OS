@@ -1,11 +1,37 @@
-const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
-const API_KEY = import.meta.env.VITE_API_KEY || "change-this-local-api-key";
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_URL}/api/v1${path}`, { ...init, headers: { "Content-Type":"application/json", "X-API-Key":API_KEY, ...(init.headers || {}) } });
-  if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.detail || `Request failed (${response.status})`); }
+  const response = await fetch(`${API_URL}/api/v1${path}`, {
+    ...init,
+    credentials: "include",
+    headers: { "Content-Type": "application/json", ...(init.headers || {}) },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.detail || `Request failed (${response.status})`);
+  }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
+export type Owner = {id:string;username:string};
+export type AuthStatus = {initialized:boolean;bootstrap_enabled:boolean};
+export const authApi = {
+  status:()=>request<AuthStatus>("/auth/status"),
+  me:()=>request<Owner>("/auth/me"),
+  login:(username:string,password:string)=>request<Owner>("/auth/login",{method:"POST",body:JSON.stringify({username,password})}),
+  bootstrap:(bootstrap_key:string,username:string,password:string)=>request<Owner>("/auth/bootstrap",{method:"POST",body:JSON.stringify({bootstrap_key,username,password})}),
+  logout:()=>request<void>("/auth/logout",{method:"POST"}),
+};
+export type Device = {id:string;name:string;status:string;enrolled_at:string};
+export type Approval = {approval_id:string;action:string;resource:string;expires_at:string;consumed:boolean;expired:boolean};
+export const securityApi = {
+  devices:()=>request<Device[]>("/devices"),
+  revokeDevice:(id:string)=>request<{device_id:string;status:string}>(`/devices/${encodeURIComponent(id)}/revoke`,{method:"POST"}),
+  issueEnrollmentToken:(device_name:string)=>request<{token:string;device_name:string;expires_at:string}>("/devices/enrollment-tokens",{method:"POST",body:JSON.stringify({device_name})}),
+  approvals:()=>request<Approval[]>("/approvals"),
+  createApproval:(action:string,resource:string,parameters:Record<string,unknown>,ttl_seconds:number)=>request<{approval_id:string;action:string;resource:string;expires_at:string;single_use:boolean}>("/approvals",{method:"POST",body:JSON.stringify({action,resource,parameters,ttl_seconds})}),
+  jobs:()=>request<Array<{job_id:string;action:string;resource:string;status:string;created_at:string}>>("/agent/jobs"),
+  authorizeJob:(job_id:string,approval_id:string)=>request<{job_id:string;status:string}>(`/agent/jobs/${encodeURIComponent(job_id)}/authorize`,{method:"POST",body:JSON.stringify({approval_id})}),
+};
 export type Project = {id:string;name:string;slug:string;description:string|null;category:string;status:string;repository_url:string|null;local_path:string|null;created_at:string;updated_at:string};
 export type Task = {id:string;project_id:string;title:string;description:string|null;status:string;priority:string;created_at:string};
 export type Audit = {id:string;action:string;resource_type:string;resource_id:string|null;outcome:string;created_at:string};
@@ -18,7 +44,6 @@ export const api = {
   updateTask:(id:string,status:string)=>request<Task>(`/tasks/${id}`,{method:"PATCH",body:JSON.stringify({status})}),
   audit:()=>request<Audit[]>("/audit"),
 };
-
 export type GitHubStatus = {configured:boolean;authenticated:boolean;login?:string;message?:string};
 export type GitHubRepository = {full_name:string;private:boolean;html_url:string;description:string|null;default_branch:string;updated_at:string;open_issues_count:number};
 export type GitHubBranch = {name:string;protected:boolean;commit_sha:string};
@@ -30,4 +55,14 @@ export const githubApi = {
   branches:(owner:string,repo:string)=>request<{items:GitHubBranch[]}>(`/integrations/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches`),
   pulls:(owner:string,repo:string)=>request<{items:GitHubPull[]}>(`/integrations/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls`),
   runs:(owner:string,repo:string)=>request<{items:GitHubRun[];total_count:number}>(`/integrations/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/runs`),
+};
+export type AIAgent = {id:string;name:string;description:string};
+export type AIStatus = {configured:boolean;provider:string;model:string|null;tools:string[]};
+export type AIMessage = {role:"user"|"assistant";content:string};
+export type AIToolActivity = {tool:string;decision:string};
+export type AIChatResponse = {agent_id:string;model:string;reply:string;tool_activity:AIToolActivity[]};
+export const aiApi = {
+  status:()=>request<AIStatus>("/ai/status"),
+  agents:()=>request<AIAgent[]>("/ai/agents"),
+  chat:(agent_id:string,messages:AIMessage[],use_tools:boolean)=>request<AIChatResponse>("/ai/chat",{method:"POST",body:JSON.stringify({agent_id,messages,use_tools})}),
 };

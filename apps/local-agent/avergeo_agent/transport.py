@@ -6,6 +6,7 @@ import time
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
@@ -24,7 +25,9 @@ class SignedHTTPTransport:
     def __init__(self, base_url: str, device_id: str, private_key: Ed25519PrivateKey,
                  timeout_seconds: float = 15.0):
         normalized = base_url.rstrip("/")
-        if not normalized.startswith("https://") and not normalized.startswith("http://127.0.0.1") and not normalized.startswith("http://localhost"):
+        parsed = urlsplit(normalized)
+        loopback = parsed.scheme == "http" and parsed.hostname in {"127.0.0.1", "localhost", "::1"}
+        if (parsed.scheme != "https" and not loopback) or not parsed.netloc or parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError("The agent requires HTTPS; plain HTTP is allowed only for loopback development")
         self.base_url = normalized
         self.device_id = device_id

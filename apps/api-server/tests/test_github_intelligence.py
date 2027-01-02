@@ -1,4 +1,5 @@
 import json
+from contextlib import contextmanager
 
 import pytest
 from fastapi.testclient import TestClient
@@ -6,6 +7,24 @@ from fastapi.testclient import TestClient
 import app.github_intelligence as github_module
 from app.config import settings
 from app.main import app
+from app.database import Base, engine
+
+
+@contextmanager
+def owner_client(monkeypatch):
+    monkeypatch.setattr(settings, "owner_bootstrap_key", "test-bootstrap-secret")
+    monkeypatch.setattr(settings, "session_cookie_secure", False)
+    with TestClient(app) as client:
+        response = client.post("/api/v1/auth/bootstrap", json={
+            "bootstrap_key": "test-bootstrap-secret", "username": "owner",
+            "password": "long-test-password-123",
+        })
+        assert response.status_code == 201
+        yield client
+
+def setup_function():
+    Base.metadata.drop_all(bind=engine)
+    Base.metadata.create_all(bind=engine)
 
 
 class FakeResponse:
@@ -24,7 +43,7 @@ class FakeResponse:
 
 def test_github_status_is_unconfigured_without_server_token(monkeypatch):
     monkeypatch.setattr(settings, "github_token", "")
-    with TestClient(app) as client:
+    with owner_client(monkeypatch) as client:
         response = client.get("/api/v1/integrations/github/status", headers={"X-API-Key": settings.api_key})
     assert response.status_code == 200
     assert response.json()["configured"] is False
@@ -33,7 +52,7 @@ def test_github_status_is_unconfigured_without_server_token(monkeypatch):
 def test_github_status_never_returns_token(monkeypatch):
     monkeypatch.setattr(settings, "github_token", "server-secret")
     monkeypatch.setattr(github_module, "urlopen", lambda request, timeout: FakeResponse({"login": "owner"}))
-    with TestClient(app) as client:
+    with owner_client(monkeypatch) as client:
         response = client.get("/api/v1/integrations/github/status", headers={"X-API-Key": settings.api_key})
     assert response.status_code == 200
     assert response.json() == {"configured": True, "authenticated": True, "login": "owner"}
@@ -47,7 +66,7 @@ def test_repository_list_is_sanitized(monkeypatch):
         "description": "A project", "default_branch": "main", "updated_at": "2027-01-01T00:00:00Z",
         "open_issues_count": 3, "permissions": {"admin": True}, "clone_url": "secret-data",
     }]))
-    with TestClient(app) as client:
+    with owner_client(monkeypatch) as client:
         response = client.get("/api/v1/integrations/github/repositories", headers={"X-API-Key": settings.api_key})
     assert response.status_code == 200
     item = response.json()["items"][0]
@@ -58,7 +77,7 @@ def test_repository_list_is_sanitized(monkeypatch):
 
 def test_repository_path_rejects_traversal(monkeypatch):
     monkeypatch.setattr(settings, "github_token", "server-secret")
-    with TestClient(app) as client:
+    with owner_client(monkeypatch) as client:
         response = client.get("/api/v1/integrations/github/repositories/../repo/branches",
                               headers={"X-API-Key": settings.api_key})
     assert response.status_code in {404, 422}

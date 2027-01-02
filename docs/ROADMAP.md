@@ -35,10 +35,24 @@
 - Optional project-to-repository mapping.
 - Bounded requests, sanitized response projections and integration tests.
 
-## Next — V1.3 AI Orchestrator
-- Provider adapters and model routing behind a server-side credential boundary.
-- Agent registry, task context and governed tool invocation.
-- Approval-aware execution and auditable AI runs.
+## V1.3 — AI Orchestrator
+- OpenAI-compatible provider adapter with server-side credentials and local Ollama-compatible endpoint support.
+- Three agent profiles: Command Assistant, Project Analyst and Developer Assistant.
+- AI Workspace chat interface.
+- Policy-checked read-only tools for projects, tasks, audit and API health.
+- Bounded tool-call loop, response limits and remote HTTPS enforcement.
+- No shell, file access, deployment, external writes or approval-required execution.
+
+## V1.4 — Security & Governance Center
+- Replace browser-embedded API key authentication with the existing single-owner HttpOnly session.
+- Owner bootstrap and sign-in experience in the dashboard.
+- Owner-only device inventory and revocation controls.
+- Approval register with policy-gated issuance, expiry and exact-parameter binding.
+- Unified audit events for AI chats, governed tool calls and agent operations.
+- Dashboard visibility for enrolled devices, approvals and job states.
+- No new execution capability; denied actions remain denied and approval does not bypass the restricted executor.
 
 ## Later
-- AI provider adapters and orchestration; OAuth integrations; approval center; automation engine; knowledge base; notifications.
+- Native Windows Service installation with explicit service identity and DPAPI provisioning.
+- Device-bound execution-time approval grants for future approved write capabilities.
+- OAuth integrations, automation engine, knowledge base and notifications.
