@@ -16,7 +16,7 @@ from contextlib import contextmanager
 def owner_client(monkeypatch):
     monkeypatch.setattr(settings, "owner_bootstrap_key", "test-bootstrap-secret")
     monkeypatch.setattr(settings, "session_cookie_secure", False)
-    with owner_client(monkeypatch) as client:
+    with TestClient(app) as client:
         response = client.post("/api/v1/auth/bootstrap", json={
             "bootstrap_key": "test-bootstrap-secret", "username": "owner",
             "password": "long-test-password-123",
