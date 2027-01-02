@@ -170,6 +170,9 @@ def approve_plan(plan_id: str, owner: Owner = Depends(owner_required), db: Sessi
         if any(steps[index].policy_decision == "denied" for index in dependencies):
             step.status = "blocked"
             continue
+        if dependencies:
+            step.status = "waiting_dependency"
+            continue
         params = json.loads(step.parameters_json)
         encoded = json.dumps(params, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
         job_status = "queued" if step.policy_decision == "automatic" else "pending_approval"
@@ -187,6 +190,40 @@ def approve_plan(plan_id: str, owner: Owner = Depends(owner_required), db: Sessi
     return _out(plan, steps)
 
 
+@router.post("/{plan_id}/advance")
+def advance_plan(plan_id: str, owner: Owner = Depends(owner_required), db: Session = Depends(get_db)):
+    plan, steps = _get_plan(plan_id, owner, db)
+    if plan.status != "approved":
+        raise HTTPException(409, "Only approved plans can advance")
+    queued = 0
+    for step in steps:
+        if step.status != "waiting_dependency":
+            continue
+        ready = True
+        for index in json.loads(step.dependencies_json):
+            predecessor = steps[index]
+            predecessor_job = db.get(AgentJob, predecessor.job_id) if predecessor.job_id else None
+            if not predecessor_job or predecessor_job.status != "succeeded":
+                ready = False
+                break
+        if not ready:
+            continue
+        params = json.loads(step.parameters_json)
+        encoded = json.dumps(params, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+        job_status = "queued" if step.policy_decision == "automatic" else "pending_approval"
+        job = AgentJob(owner_id=owner.id, action=step.action, resource=step.resource,
+                       parameters_json=encoded, parameters_hash=parameters_digest(params), status=job_status)
+        db.add(job)
+        db.flush()
+        step.job_id = job.id
+        step.status = "queued" if job_status == "queued" else "awaiting_approval"
+        queued += 1
+    db.add(AuditLog(action="agent.plan.advanced", resource_type="agent_plan", resource_id=plan.id,
+                    outcome="success", details=f"Owner advanced {queued} dependency-ready steps."))
+    db.commit()
+    return {"plan_id": plan.id, "queued_steps": queued, "plan": _out(plan, steps)}
+
+
 @router.post("/{plan_id}/cancel")
 def cancel_plan(plan_id: str, owner: Owner = Depends(owner_required), db: Session = Depends(get_db)):
     plan, steps = _get_plan(plan_id, owner, db)
@@ -195,7 +232,7 @@ def cancel_plan(plan_id: str, owner: Owner = Depends(owner_required), db: Sessio
     plan.status = "cancelled"
     plan.updated_at = now()
     for step in steps:
-        if step.status in {"planned", "queued", "awaiting_approval"}:
+        if step.status in {"planned", "queued", "awaiting_approval", "waiting_dependency"}:
             step.status = "cancelled"
             if step.job_id:
                 job = db.get(AgentJob, step.job_id)
