@@ -94,3 +94,28 @@ def test_ai_knowledge_search_excludes_items_without_explicit_consent(monkeypatch
         payload = json.loads(tool_messages[0]["content"])
         assert [x["id"] for x in payload["items"]] == [allowed["id"]]
         assert private["id"] not in tool_messages[0]["content"]
+
+
+
+def test_ai_knowledge_search_rejects_malformed_category_without_server_error(monkeypatch):
+    class FakeProvider:
+        model = "test-model"
+        def chat(self, messages, use_tools):
+            if not any(message.get("role") == "tool" for message in messages):
+                return {"content": None, "tool_calls": [{
+                    "id": "malformed-category", "type": "function",
+                    "function": {"name": "knowledge.search", "arguments": json.dumps({
+                        "query": "agent", "category": []
+                    })},
+                }]}
+            return {"content": "The category filter was rejected.", "tool_calls": []}
+    monkeypatch.setattr(ai_module, "provider", lambda: FakeProvider())
+    with owner_client(monkeypatch) as client:
+        response = client.post("/api/v1/ai/chat", json={
+            "messages": [{"role": "user", "content": "Search knowledge."}],
+            "use_tools": True,
+        })
+        assert response.status_code == 200
+        assert response.json()["tool_activity"] == [
+            {"tool": "knowledge.search", "decision": "rejected"}
+        ]
