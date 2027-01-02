@@ -8,6 +8,7 @@ from app.routes import router
 from app.identity import router as identity_router
 from app.agent_gateway import router as agent_gateway_router
 from app.agent_jobs import router as agent_jobs_router
+from app.github_intelligence import router as github_intelligence_router
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -26,4 +27,5 @@ async def health() -> dict[str, str]:
 app.include_router(identity_router)
 app.include_router(agent_gateway_router)
 app.include_router(agent_jobs_router)
+app.include_router(github_intelligence_router)
 app.include_router(router)
