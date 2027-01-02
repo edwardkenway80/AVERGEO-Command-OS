@@ -52,6 +52,14 @@
 - Dashboard visibility for enrolled devices, approvals and job states.
 - No new execution capability; denied actions remain denied and approval does not bypass the restricted executor.
 
+## V1.5 — Agent Operations & Observability
+- Signed runtime heartbeat with agent version, status and bounded capability inventory.
+- Device online/offline state derived from recent authenticated traffic; enrollment alone is never shown as connected.
+- Agent Operations dashboard with live device telemetry, job state counters and automatic refresh.
+- Bounded lease recovery: expired jobs are requeued and exhausted jobs move to failed after five attempts.
+- Owner-controlled retry for failed jobs, restricted to the existing read-only executable capability allowlist.
+- Audit records for heartbeat and lease recovery; migration adds device runtime metadata.
+
 ## Later
 - Native Windows Service installation with explicit service identity and DPAPI provisioning.
 - Device-bound execution-time approval grants for future approved write capabilities.
