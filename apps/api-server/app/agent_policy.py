@@ -23,6 +23,7 @@ POLICIES: dict[str, ActionPolicy] = {
     "task.list": ActionPolicy(action="task.list", decision="automatic", description="List registered tasks.", reason="Read-only internal data."),
     "audit.list": ActionPolicy(action="audit.list", decision="automatic", description="Read audit events.", reason="Read-only internal data."),
     "system.health": ActionPolicy(action="system.health", decision="automatic", description="Check API health.", reason="Read-only system check."),
+    "knowledge.search": ActionPolicy(action="knowledge.search", decision="automatic", description="Search explicitly AI-approved owner knowledge.", reason="Read-only retrieval of active records with per-entry AI-context consent."),
     "agent.health": ActionPolicy(action="agent.health", decision="automatic", description="Inspect local agent health.", reason="Fixed local metadata capability; no host commands are run."),
     "workspace.list": ActionPolicy(action="workspace.list", decision="automatic", description="List metadata beneath a configured workspace root.", reason="Metadata-only listing beneath an explicit local allowlist."),
     "file.read": ActionPolicy(action="file.read", decision="approval_required", description="Read a file through an enrolled local agent.", reason="File content access requires a separately reviewed execution-time approval grant."),
