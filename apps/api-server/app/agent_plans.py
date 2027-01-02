@@ -301,12 +301,15 @@ def analyze_execution(plan_id: str, owner: Owner = Depends(owner_required), db: 
     safe_steps = []
     for item in snapshot["steps"]:
         result = item["result"]
+        safe_result = None
+        if isinstance(result, dict):
+            safe_result = {key: str(result[key])[:500] for key in ("error", "message", "status", "version", "count")
+                           if key in result and isinstance(result[key], (str, int, float, bool))}
         safe_steps.append({
             "position": item["position"], "title": item["title"], "action": item["action"],
             "risk": item["risk"], "policy_decision": item["policy_decision"],
             "status": item["status"], "attempts": item["attempts"],
-            "result": result if isinstance(result, dict) else None,
-            "job_id": item["job_id"],
+            "result": safe_result, "job_id": item["job_id"],
         })
     system = """You are an execution analyst for a private agent system. Analyze only the supplied execution snapshot.
 Return ONLY JSON with assessment (string), bottlenecks (array of strings), recommendations (array).
