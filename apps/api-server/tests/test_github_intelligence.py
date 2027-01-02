@@ -1,12 +1,27 @@
 import json
 
 import pytest
+from contextlib import contextmanager
 from fastapi.testclient import TestClient
 
 import app.github_intelligence as github_module
 from app.config import settings
 from app.main import app
 
+
+from contextlib import contextmanager
+
+@contextmanager
+def owner_client(monkeypatch):
+    monkeypatch.setattr(settings, "owner_bootstrap_key", "test-bootstrap-secret")
+    monkeypatch.setattr(settings, "session_cookie_secure", False)
+    with owner_client(monkeypatch) as client:
+        response = client.post("/api/v1/auth/bootstrap", json={
+            "bootstrap_key": "test-bootstrap-secret", "username": "owner",
+            "password": "long-test-password-123",
+        })
+        assert response.status_code == 201
+        yield client
 
 class FakeResponse:
     def __init__(self, value):
