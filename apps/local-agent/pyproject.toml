@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "avergeo-command-agent"
-version = "0.2.0"
-description = "Restricted local capability runtime for AVERGEO Command OS"
+version = "0.3.0"
+description = "Restricted local execution runtime for AVERGEO Command OS"
 requires-python = ">=3.12"
 dependencies = ["cryptography>=43.0"]
 
