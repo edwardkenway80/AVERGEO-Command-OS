@@ -44,15 +44,18 @@ class ExecutionJournal:
             state, encoded = row
             if state == "started":
                 result = {"error": "ExecutionInterrupted", "message": "A prior execution attempt was interrupted; it was not repeated."}
-                encoded = json.dumps(result, separators=(",", ":"), ensure_ascii=False)
+                cached = {"status": "failed", "result": result}
+                encoded = json.dumps(cached, separators=(",", ":"), ensure_ascii=False)
                 db.execute("UPDATE executions SET state='result_ready',result_json=?,protected_lease=?,updated_at=CURRENT_TIMESTAMP WHERE job_id=?",
                            (encoded, protected, job_id))
-                return "retry", {"status": "failed", "result": result}
+                return "retry", cached
             if state in {"result_ready", "delivery_unknown"} and encoded:
                 db.execute("UPDATE executions SET protected_lease=?,updated_at=CURRENT_TIMESTAMP WHERE job_id=?",
                            (protected, job_id))
-                return "retry", {"status": "failed" if json.loads(encoded).get("error") else "succeeded",
-                                 "result": json.loads(encoded)}
+                cached = json.loads(encoded)
+                if not isinstance(cached, dict) or set(cached) != {"status", "result"}:
+                    raise RuntimeError("Execution journal result is malformed")
+                return "retry", cached
             if state == "acknowledged":
                 return "acknowledged", None
             raise RuntimeError("Unknown execution journal state")
