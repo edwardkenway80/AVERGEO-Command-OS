@@ -18,3 +18,16 @@ export const api = {
   updateTask:(id:string,status:string)=>request<Task>(`/tasks/${id}`,{method:"PATCH",body:JSON.stringify({status})}),
   audit:()=>request<Audit[]>("/audit"),
 };
+
+export type GitHubStatus = {configured:boolean;authenticated:boolean;login?:string;message?:string};
+export type GitHubRepository = {full_name:string;private:boolean;html_url:string;description:string|null;default_branch:string;updated_at:string;open_issues_count:number};
+export type GitHubBranch = {name:string;protected:boolean;commit_sha:string};
+export type GitHubPull = {number:number;title:string;state:string;draft:boolean;html_url:string;updated_at:string;author:string;head:string;base:string};
+export type GitHubRun = {id:number;name:string;status:string;conclusion:string|null;html_url:string;head_branch:string;event:string;created_at:string;updated_at:string};
+export const githubApi = {
+  status:()=>request<GitHubStatus>("/integrations/github/status"),
+  repositories:()=>request<{items:GitHubRepository[]}>("/integrations/github/repositories"),
+  branches:(owner:string,repo:string)=>request<{items:GitHubBranch[]}>(`/integrations/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches`),
+  pulls:(owner:string,repo:string)=>request<{items:GitHubPull[]}>(`/integrations/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls`),
+  runs:(owner:string,repo:string)=>request<{items:GitHubRun[];total_count:number}>(`/integrations/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/runs`),
+};
