@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type FormEvent } from "react";
 import { Activity, Archive, Bot, BookOpen, CheckCircle2, Circle, Command, FolderKanban, LayoutDashboard, ListTodo, Moon, Plus, Plug, RefreshCw, Search, Settings2, ShieldCheck, Sun, Workflow, X, ChevronRight, Monitor, Github, GitBranch, GitPullRequest, ExternalLink, Send, Sparkles } from "lucide-react";
-import { api, authApi, securityApi, githubApi, type Project, type Task, type Audit, type Device, type Approval, type GitHubStatus, type GitHubRepository, type GitHubBranch, type GitHubPull, type GitHubRun, aiApi, plannerApi, executionApi, workflowApi, type AgentWorkflow, type AIStatus, type AIAgent, type AIMessage, type AIToolActivity } from "./api";
+import { api, authApi, securityApi, githubApi, type Project, type Task, type Audit, type Device, type Approval, type GitHubStatus, type GitHubRepository, type GitHubBranch, type GitHubPull, type GitHubRun, aiApi, plannerApi, executionApi, workflowApi, knowledgeApi, type KnowledgeItem, type AgentWorkflow, type AIStatus, type AIAgent, type AIMessage, type AIToolActivity } from "./api";
 type View = "overview"|"projects"|"tasks"|"activity"|"workspace"|"agents"|"planner"|"automations"|"integrations"|"github"|"approvals"|"security"|"knowledge"|"settings";
 const nav: {id:View;label:string;icon:typeof LayoutDashboard;group:string}[] = [
 {id:"overview",label:"Command Center",icon:LayoutDashboard,group:"Command"},
@@ -35,9 +35,71 @@ return <div className="app-shell"><aside className={mobile?"sidebar mobile-open"
 {view==="projects"&&<Panel title="Project portfolio" subtitle="Register, search and manage your project workspaces." action={<button className="primary-button" onClick={()=>setModal("project")}><Plus size={16}/> New project</button>}><ProjectList projects={filteredProjects} onArchive={async id=>{await api.archiveProject(id);await refresh();}}/></Panel>}
 {view==="tasks"&&<Panel title="Work queue" subtitle="Track and update work across your projects." action={<button className="primary-button" disabled={!projects.some(p=>p.status!=="archived")} onClick={()=>setModal("task")}><Plus size={16}/> New task</button>}><TaskList tasks={filteredTasks} names={names} onToggle={async t=>{await api.updateTask(t.id,t.status==="done"?"todo":"done");await refresh();}}/></Panel>}
 {view==="activity"&&<Panel title="Audit timeline" subtitle="Recorded project and task operations."><ActivityList items={audit}/></Panel>}
-{view==="agents"?<AgentOperations/>:view==="planner"?<AgentPlanner/>:view==="security"?<SecurityCenter/>:view==="workspace"?<AIWorkspace/>:view==="github"?<GitHubPanel/>:view==="settings"?<SettingsPanel workspace={workspace} setWorkspace={setWorkspace} dark={dark} setDark={setDark} compact={compact} setCompact={setCompact} startView={localStorage.getItem("avergeo-start-view")||"overview"} connection={connection} onRefresh={()=>void refresh()}/>:!["overview","projects","tasks","activity"].includes(view)&&<ComingSoon view={view} description={descriptions[view]||""} onSettings={()=>setView("settings")}/>}
+{view==="agents"?<AgentOperations/>:view==="planner"?<AgentPlanner/>:view==="security"?<SecurityCenter/>:view==="workspace"?<AIWorkspace/>:view==="github"?<GitHubPanel/>:view==="knowledge"?<KnowledgePanel/>:view==="settings"?<SettingsPanel workspace={workspace} setWorkspace={setWorkspace} dark={dark} setDark={setDark} compact={compact} setCompact={setCompact} startView={localStorage.getItem("avergeo-start-view")||"overview"} connection={connection} onRefresh={()=>void refresh()}/>:!["overview","projects","tasks","activity"].includes(view)&&<ComingSoon view={view} description={descriptions[view]||""} onSettings={()=>setView("settings")}/>}
 </main>
 {modal&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(null);}}><div className="modal"><div className="modal-head"><div><div className="eyebrow">WORKSPACE MANAGEMENT</div><h3>{modal==="project"?"Create project":"Create task"}</h3></div><button className="icon-button" onClick={()=>setModal(null)}><X size={18}/></button></div>{modal==="project"?<form onSubmit={e=>{e.preventDefault();void saveProject(e.currentTarget);}}><label>Project name<input name="name" required minLength={2} placeholder="e.g. AVERGEO Addressing"/></label><label>Slug<input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="avergeo-addressing"/></label><label>Category<select name="category"><option value="software">Software</option><option value="gis">GIS & Geospatial</option><option value="ai">AI & Intelligence</option><option value="business">Business</option><option value="general">General</option></select></label><label>Description<textarea name="description" rows={3}/></label><label>GitHub repository URL (optional)<input name="repository_url" type="url" placeholder="https://github.com/owner/repository"/></label><FormActions close={()=>setModal(null)}/></form>:<form onSubmit={e=>{e.preventDefault();void saveTask(e.currentTarget);}}><label>Project<select name="project_id" required>{projects.filter(p=>p.status!=="archived").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label>Task title<input name="title" required minLength={2} placeholder="What needs to be done?"/></label><label>Priority<select name="priority"><option value="medium">Medium</option><option value="low">Low</option><option value="high">High</option><option value="urgent">Urgent</option></select></label><FormActions close={()=>setModal(null)}/></form>}</div></div>}</div>;
+}
+
+
+function KnowledgePanel(){
+ const [items,setItems]=useState<KnowledgeItem[]>([]);
+ const [query,setQuery]=useState("");
+ const [archived,setArchived]=useState(false);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState("");
+ async function load(term=query,showArchived=archived){
+  setBusy(true);setError("");
+  try{setItems(await knowledgeApi.list(term,showArchived?"all":"active"));}
+  catch(e){setError(e instanceof Error?e.message:"Knowledge retrieval failed.");}
+  finally{setBusy(false);}
+ }
+ useEffect(()=>{void load("",archived);},[archived]);
+ async function create(event:FormEvent<HTMLFormElement>){
+  event.preventDefault();const form=event.currentTarget;const data=new FormData(form);
+  setBusy(true);setError("");
+  try{
+   await knowledgeApi.create({
+    title:String(data.get("title")),content:String(data.get("content")),
+    kind:String(data.get("kind")),category:String(data.get("category")),
+    tags:String(data.get("tags")||"").split(",").map(x=>x.trim()).filter(Boolean),
+    ai_context:data.get("ai_context")==="on",
+   });
+   form.reset();await load("",archived);
+  }catch(e){setError(e instanceof Error?e.message:"Knowledge item could not be saved.");}
+  finally{setBusy(false);}
+ }
+ async function archive(item:KnowledgeItem){
+  try{await knowledgeApi.update(item.id,{status:item.status==="archived"?"active":"archived"});await load();}
+  catch(e){setError(e instanceof Error?e.message:"Knowledge item could not be updated.");}
+ }
+ return <div className="knowledge-layout">
+  <div className="knowledge-head"><div><div className="eyebrow">PERSISTENT CONTEXT</div><p>Capture decisions, runbooks and project knowledge. AI retrieval only sees entries you explicitly approve.</p></div><span className="status-pill online">{items.length} records</span></div>
+  {error&&<div className="error-banner">{error}</div>}
+  <div className="knowledge-grid">
+   <Panel title="Add knowledge" subtitle="Private by default. AI context sharing is opt-in.">
+    <form className="knowledge-form" onSubmit={e=>void create(e)}>
+     <label>Title<input name="title" required minLength={2} maxLength={240} placeholder="Decision or reference title"/></label>
+     <label>Content<textarea name="content" required maxLength={20000} rows={7} placeholder="Record the context, decision, steps or evidence..."/></label>
+     <div className="knowledge-fields">
+      <label>Type<select name="kind"><option value="note">Note</option><option value="decision">Decision</option><option value="runbook">Runbook</option><option value="architecture">Architecture</option><option value="incident">Incident</option><option value="reference">Reference</option></select></label>
+      <label>Category<select name="category"><option value="general">General</option><option value="project">Project</option><option value="engineering">Engineering</option><option value="operations">Operations</option><option value="security">Security</option><option value="research">Research</option></select></label>
+     </div>
+     <label>Tags <small>comma-separated</small><input name="tags" placeholder="agent, security, deployment"/></label>
+     <label className="knowledge-consent"><input type="checkbox" name="ai_context"/> Allow AI agents to retrieve this entry</label>
+     <button className="primary-button" type="submit" disabled={busy}><Plus size={14}/> Save knowledge</button>
+    </form>
+   </Panel>
+   <Panel title="Knowledge library" subtitle="Search your owner-scoped operational context.">
+    <div className="knowledge-search"><input value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")void load(query);}} placeholder="Search title, content or tags"/><button className="secondary-button" disabled={busy} onClick={()=>void load(query)}><Search size={14}/> Search</button></div>
+    <label className="knowledge-consent"><input type="checkbox" checked={archived} onChange={e=>setArchived(e.target.checked)}/> Include archived entries</label>
+    <div className="knowledge-list">{items.length===0?<div className="empty-state">No knowledge entries found.</div>:items.map(item=><article className="knowledge-card" key={item.id}>
+     <div className="knowledge-card-head"><div><span className="eyebrow">{item.kind.replaceAll("_"," ")} · {item.category}</span><h3>{item.title}</h3></div><button className="secondary-button" onClick={()=>void archive(item)}>{item.status==="archived"?"Restore":"Archive"}</button></div>
+     <p>{item.content}</p><div className="knowledge-tags">{item.tags.map(tag=><span key={tag}>{tag}</span>)}</div>
+     <div className="knowledge-meta"><span>{item.ai_context?"AI context enabled":"Private from AI"}</span><span>{new Date(item.updated_at).toLocaleDateString()}</span></div>
+    </article>)}</div>
+   </Panel>
+  </div>
+ </div>;
 }
 
 function AuthGate({onAuthenticated}:{onAuthenticated:(owner:{id:string;username:string})=>void}){
