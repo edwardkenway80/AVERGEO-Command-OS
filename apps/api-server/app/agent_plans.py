@@ -94,6 +94,12 @@ def _get_plan(plan_id: str, owner: Owner, db: Session) -> tuple[AgentPlan, list[
         raise HTTPException(404, "Plan not found")
     steps = db.scalars(select(AgentPlanStep).where(AgentPlanStep.plan_id == plan.id)
                        .order_by(AgentPlanStep.position)).all()
+    lifecycle = {"pending_approval": "awaiting_approval", "queued": "queued", "leased": "leased", "running": "running", "succeeded": "succeeded", "failed": "failed", "cancelled": "cancelled"}
+    for step in steps:
+        if step.job_id:
+            job = db.get(AgentJob, step.job_id)
+            if job and job.status in lifecycle:
+                step.status = lifecycle[job.status]
     return plan, steps
 
 
