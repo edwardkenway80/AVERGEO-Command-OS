@@ -15,7 +15,8 @@ from app.agent_policy import evaluate_action
 from app.config import settings
 from app.database import get_db
 from app.models import AuditLog, Project, Task
-from app.identity import owner_required
+from app.identity import Owner, owner_required
+from app.knowledge import KnowledgeItem
 
 router = APIRouter(prefix="/api/v1/ai", tags=["AI Orchestrator"], dependencies=[Depends(owner_required)])
 
@@ -46,6 +47,8 @@ TOOL_DEFINITIONS = [
      "parameters": {"type": "object", "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 30}}, "additionalProperties": False}}},
     {"type": "function", "function": {"name": "system.health", "description": "Check whether the API database can answer a simple read-only health query.",
      "parameters": {"type": "object", "properties": {}, "additionalProperties": False}}},
+    {"type": "function", "function": {"name": "knowledge.search", "description": "Search owner-approved knowledge items explicitly marked for AI context. Results exclude all items without AI-context consent.",
+     "parameters": {"type": "object", "properties": {"query": {"type": "string", "minLength": 2, "maxLength": 200}, "category": {"type": "string", "enum": ["general", "project", "engineering", "operations", "security", "research"]}}, "required": ["query"], "additionalProperties": False}}},
 ]
 
 
@@ -113,7 +116,7 @@ def provider() -> OpenAICompatibleProvider:
     return OpenAICompatibleProvider(settings.ai_base_url, settings.ai_model, settings.ai_api_key, settings.ai_timeout_seconds)
 
 
-def _run_tool(name: str, args: dict[str, Any], db: Session) -> dict[str, Any]:
+def _run_tool(name: str, args: dict[str, Any], db: Session, owner_id: str) -> dict[str, Any]:
     policy = evaluate_action(name)
     if policy.decision != "automatic":
         return {"ok": False, "decision": policy.decision, "reason": policy.reason}
@@ -141,6 +144,22 @@ def _run_tool(name: str, args: dict[str, Any], db: Session) -> dict[str, Any]:
         rows = db.scalars(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(limit)).all()
         return {"ok": True, "items": [{"action": x.action, "resource_type": x.resource_type,
                 "outcome": x.outcome, "created_at": x.created_at.isoformat()} for x in rows]}
+    if name == "knowledge.search":
+        if set(args) - {"query", "category"} or not isinstance(args.get("query"), str) or not 2 <= len(args["query"].strip()) <= 200:
+            return {"ok": False, "reason": "Invalid knowledge.search arguments."}
+        if "category" in args and args["category"] not in {"general", "project", "engineering", "operations", "security", "research"}:
+            return {"ok": False, "reason": "Invalid knowledge category."}
+        term = "%" + args["query"].strip() + "%"
+        stmt = select(KnowledgeItem).where(
+            KnowledgeItem.owner_id == owner_id, KnowledgeItem.status == "active",
+            KnowledgeItem.ai_context.is_(True),
+            (KnowledgeItem.title.ilike(term) | KnowledgeItem.content.ilike(term) | KnowledgeItem.tags_json.ilike(term)),
+        )
+        if args.get("category"):
+            stmt = stmt.where(KnowledgeItem.category == args["category"])
+        rows = db.scalars(stmt.order_by(KnowledgeItem.updated_at.desc()).limit(8)).all()
+        return {"ok": True, "items": [{"id": x.id, "title": x.title, "kind": x.kind,
+                "category": x.category, "content": x.content[:1600], "tags": json.loads(x.tags_json)} for x in rows]}
     if name == "system.health":
         if args:
             return {"ok": False, "reason": "This tool accepts no arguments."}
@@ -152,7 +171,7 @@ def _run_tool(name: str, args: dict[str, Any], db: Session) -> dict[str, Any]:
 @router.get("/status")
 def ai_status() -> dict[str, Any]:
     return {"configured": bool(settings.ai_model.strip()), "provider": settings.ai_provider,
-            "model": settings.ai_model or None, "tools": ["project.list", "task.list", "audit.list", "system.health"]}
+            "model": settings.ai_model or None, "tools": ["project.list", "task.list", "audit.list", "system.health", "knowledge.search"]}
 
 
 @router.get("/agents")
@@ -162,7 +181,7 @@ def list_ai_agents() -> list[dict[str, str]]:
 
 
 @router.post("/chat")
-def chat(payload: ChatRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
+def chat(payload: ChatRequest, owner: Owner = Depends(owner_required), db: Session = Depends(get_db)) -> dict[str, Any]:
     ai = provider()
     agent = AGENTS[payload.agent_id]
     messages: list[dict[str, Any]] = [{"role": "system", "content": agent["system"]}]
@@ -198,7 +217,7 @@ def chat(payload: ChatRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
             if not isinstance(args, dict):
                 result = {"ok": False, "reason": "Tool arguments must be a JSON object."}
             else:
-                result = _run_tool(name, args, db)
+                result = _run_tool(name, args, db, owner.id)
             tool_activity.append({"tool": name, "decision": "automatic" if result.get("ok") else result.get("decision", "rejected")})
             messages.append({"role": "tool", "tool_call_id": call_id,
                              "content": json.dumps(result, ensure_ascii=False, separators=(",", ":"))})
